@@ -4,8 +4,9 @@
 //
 // Every test runs on each runtime: SYMBIO_E2E_RUNTIME picks which ("opencode", the default:
 // fake-opencode.mjs; "copilot": fake-copilot.mjs in place of the Copilot SDK; "claude":
-// fake-claude.mjs in place of the Claude Agent SDK). Projects are created on that runtime, with its
-// models (MODEL, MODEL_2). `npm run test:e2e` runs all of them.
+// fake-claude.mjs in place of the Claude Agent SDK; "codex": fake-codex.mjs in place of `codex
+// app-server`). Projects are created on that runtime, with its models (MODEL, MODEL_2).
+// `npm run test:e2e` runs all of them.
 
 import { execFileSync, spawn, type ChildProcess } from "node:child_process";
 import { existsSync, mkdirSync, mkdtempSync, readFileSync, writeFileSync } from "node:fs";
@@ -54,6 +55,7 @@ export async function startSymbio(env: Record<string, string> = {}): Promise<Sym
     SYMBIO_CLAUDE_SDK: path.join(repo, "tests/e2e/fake-claude.mjs"),
     // Claude Code's sign-in (`claude auth login`), never the real one.
     SYMBIO_CLAUDE_CLI: path.join(repo, "tests/e2e/fake-claude.mjs"),
+    SYMBIO_CODEX_BIN: path.join(repo, "tests/e2e/fake-codex.mjs"),
     // Never the user's own Copilot login.
     SYMBIO_COPILOT_USER_HOME: path.join(root, "no-copilot-login"),
     SYMBIO_NO_OPEN: "1",
@@ -139,8 +141,7 @@ export async function until(what: string, check: () => boolean | Promise<boolean
 }
 
 /** The runtime this run's projects use. */
-export const RUNTIME: "opencode" | "copilot" | "claude" =
-  process.env.SYMBIO_E2E_RUNTIME === "copilot" ? "copilot" : process.env.SYMBIO_E2E_RUNTIME === "claude" ? "claude" : "opencode";
+export const RUNTIME: "opencode" | "copilot" | "claude" | "codex" = (["copilot", "claude", "codex"] as const).find((r) => r === process.env.SYMBIO_E2E_RUNTIME) ?? "opencode";
 const PROVIDER = RUNTIME === "opencode" ? "fake" : RUNTIME;
 /** The stand-in runtime's scripted models, and one that fails every turn at once. */
 export const MODEL = `${PROVIDER}/scripted`;
@@ -156,7 +157,7 @@ export const refused = (action: string) => (RUNTIME === "opencode" ? new RegExp(
 export const answered = (answer: string) =>
   RUNTIME === "copilot"
     ? new RegExp(`User responded: ${answer}`)
-    : RUNTIME === "claude"
+    : RUNTIME === "claude" || RUNTIME === "codex"
       ? new RegExp(`The user answered: .*${answer}`)
       : new RegExp(`User has answered your questions.*${answer}`);
 

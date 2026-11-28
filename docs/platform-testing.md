@@ -95,7 +95,7 @@ when `SYMBIO_HOME` is set, and the vault key goes to its own credential entry.
 2. A new terminal finds `sym` (the profile lines; the user PATH on Windows), shortcuts, git.
 3. Symbio starts with no screen; the API answers, and only with the UI key.
 4. A secret saved in the vault (a notification webhook).
-5. OpenCode, GitHub Copilot CLI and Claude Code installed through Symbio.
+5. OpenCode, GitHub Copilot CLI, Claude Code and Codex installed through Symbio.
 6. Symbio started again **from a new login** (`smoke.sh again`, after the distro restarts): the
    secret is still readable.
 7. Defender flagged nothing (Windows); the installer again updates in place; uninstall removes

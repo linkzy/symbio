@@ -32,6 +32,10 @@ const KEEP_CONVERSATION_SMALL = `- Keep your conversation small: whatever you re
  * (verified, docs/claude-api.md).
  */
 function findingTools(runtime: RuntimeKind): string {
+  if (runtime === "codex") {
+    return `These tools come from the "symbio" MCP server (\`send_message\`, \`update_task\`…). Never
+conclude they are gone without calling one; if a call really fails, tell the human what the error said.`;
+  }
   if (runtime === "claude") {
     return `These tools come from the "symbio" tool server; in your tool list they are named
 \`mcp__symbio__<name>\` (\`mcp__symbio__send_message\`, \`mcp__symbio__update_task\`…). If one

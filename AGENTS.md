@@ -1,6 +1,6 @@
 # AGENTS.md
 
-You're working on **Symbio**, a local web app that runs a team of AI agents (on OpenCode, GitHub Copilot CLI or Claude Code) on a user's
+You're working on **Symbio**, a local web app that runs a team of AI agents (on OpenCode, GitHub Copilot CLI, Claude Code or Codex) on a user's
 project: a lead agent (core) plans and delegates to helper agents in git worktrees, agents message
 each other through Symbio, and the human steers from the browser.
 
@@ -13,6 +13,7 @@ each other through Symbio, and the human steers from the browser.
   shared assets), [opencode-api](docs/opencode-api.md) (anything calling OpenCode),
   [copilot-api](docs/copilot-api.md) (anything calling GitHub Copilot CLI),
   [claude-api](docs/claude-api.md) (anything calling Claude Code),
+  [codex-api](docs/codex-api.md) (anything calling Codex),
   [security](docs/security.md) (permissions, credentials, the local API).
 
 ## Commands
@@ -22,8 +23,8 @@ npm install
 npm run typecheck
 npm test
 npm run build
-npm run test:e2e   # the whole app in a browser, on each runtime: stand-in OpenCode, Copilot and Claude Code (after build)
-npm run test:contract  # the runtimes' APIs as Symbio uses them: the real OpenCode, and the real Copilot CLI and Claude Code (with a login)
+npm run test:e2e   # the whole app in a browser, on each runtime: stand-in OpenCode, Copilot, Claude Code and Codex (after build)
+npm run test:contract  # the runtimes' APIs as Symbio uses them: the real OpenCode, and the real Copilot CLI, Claude Code and Codex (with a login)
 npm run dev        # server (watch) + UI on http://localhost:5173
 ```
 
@@ -31,19 +32,20 @@ Before you finish: `npm run typecheck`, `npm test`, `npm run build` and `npm run
 (and `npm run test:contract` when you touch how Symbio calls a runtime). A user-visible change gets an
 end-to-end test in `tests/e2e/` (see [docs/development.md](docs/development.md#end-to-end-tests)).
 
-**Every runtime, always.** Agents run on OpenCode, GitHub Copilot CLI or Claude Code
+**Every runtime, always.** Agents run on OpenCode, GitHub Copilot CLI, Claude Code or Codex
 (`src/server/runtime/types.ts`). The end-to-end suite runs every test on each, and each must pass: what
 starts working on one must not break another. Team logic talks to `AgentRuntime`, never to one
 runtime's API. When a runtime can't support something yet, skip it there explicitly in the test, with
 the reason, and note it in [docs/copilot-api.md](docs/copilot-api.md),
-[docs/claude-api.md](docs/claude-api.md) or [docs/opencode-api.md](docs/opencode-api.md).
+[docs/claude-api.md](docs/claude-api.md), [docs/codex-api.md](docs/codex-api.md) or
+[docs/opencode-api.md](docs/opencode-api.md).
 
 ## Rules
 
 - **Domain-neutral.** Symbio is for any kind of project. Never assume software in code, UI text or
   agent briefs ("shared asset", not "database").
 - **Verify runtime behavior live** before relying on it, and record what you learn in
-  `docs/opencode-api.md`, `docs/copilot-api.md` or `docs/claude-api.md`. These APIs are partly experimental.
+  `docs/opencode-api.md`, `docs/copilot-api.md`, `docs/claude-api.md` or `docs/codex-api.md`. These APIs are partly experimental.
 - **No secrets to the browser or to agents.** Copy whitelisted fields from runtime responses;
   never pass them through.
 - **Safety first on the user's machine.** Never stop processes by name (`taskkill /IM`, `pkill`);

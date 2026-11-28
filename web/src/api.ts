@@ -240,10 +240,10 @@ export interface Approval {
 
 export type CoreMode = "auto" | "plan" | "act";
 
-/** The program that runs the agents: OpenCode, GitHub Copilot CLI or Claude Code. */
-export type RuntimeKind = "opencode" | "copilot" | "claude";
+/** The program that runs the agents: OpenCode, GitHub Copilot CLI, Claude Code or Codex. */
+export type RuntimeKind = "opencode" | "copilot" | "claude" | "codex";
 
-export const RUNTIME_LABEL: Record<RuntimeKind, string> = { opencode: "OpenCode", copilot: "GitHub Copilot CLI", claude: "Claude Code" };
+export const RUNTIME_LABEL: Record<RuntimeKind, string> = { opencode: "OpenCode", copilot: "GitHub Copilot CLI", claude: "Claude Code", codex: "Codex" };
 
 /** A skill (skills.ts): Symbio's, the human's, or one found elsewhere on this computer. */
 export interface SkillInfo {
@@ -459,7 +459,7 @@ export interface RuntimeView {
   version: string | null;
   error: string | null;
   login: string | null;
-  /** A GitHub sign-in in progress: the code to enter on GitHub. */
+  /** A device-code sign-in in progress (GitHub for Copilot, OpenAI for Codex): the code to enter there. */
   signIn: { userCode: string; verificationUri: string; expiresAt: number } | null;
   /** A Claude sign-in in progress: the page to open. */
   signInPage: string | null;
@@ -868,6 +868,9 @@ export const api = {
   claudeSignIn: () => call<RuntimeView>("POST", "/runtimes/claude/sign-in"),
   claudeSignInCode: (code: string) => call<RuntimeView>("POST", "/runtimes/claude/sign-in/code", { code }),
   cancelClaudeSignIn: () => call<RuntimeView>("DELETE", "/runtimes/claude/sign-in"),
+  checkCodex: () => call<RuntimeView>("POST", "/runtimes/codex/check"),
+  codexSignIn: () => call<RuntimeView>("POST", "/runtimes/codex/sign-in"),
+  cancelCodexSignIn: () => call<RuntimeView>("DELETE", "/runtimes/codex/sign-in"),
   copilotSignIn: () => call<RuntimeView>("POST", "/runtimes/copilot/sign-in"),
   cancelCopilotSignIn: () => call<RuntimeView>("DELETE", "/runtimes/copilot/sign-in"),
   models: (runtime?: RuntimeKind) => call<ModelInfo[]>("GET", `/models${runtime ? `?runtime=${runtime}` : ""}`),

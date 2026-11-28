@@ -2,9 +2,19 @@
 // Symbio's tools to agents. Registrations are per working folder (URL token);
 // the calling agent is identified by the session ID OpenCode sends in
 // `params._meta["ai.opencode/sessionID"]` with every tool call, or by the
-// `x-symbio-session` header Symbio gives each GitHub Copilot CLI session.
+// `x-symbio-session` header Symbio gives each GitHub Copilot CLI and Claude Code session (for
+// Codex, a key the session is known by, see sessionAlias).
 
 import type { Context } from "hono";
+
+/**
+ * Header values that stand for a session. Codex's thread ids are only known once a thread exists,
+ * after its tool servers were given: its sessions send a key of Symbio's, mapped here.
+ */
+const aliases = new Map<string, string>();
+export function sessionAlias(key: string, sessionId: string) {
+  aliases.set(key, sessionId);
+}
 
 /** MCP result content: text, or an image (base64) for tools that show the model a picture. */
 export type ToolContent = { type: "text"; text: string } | { type: "image"; data: string; mimeType: string };
@@ -56,7 +66,8 @@ export async function handleMcp<Ctx>(c: Context, resolve: McpResolver<Ctx>): Pro
 
   // Runtimes that don't send the session with each call (GitHub Copilot CLI) send it as a header,
   // set per session when Symbio creates it.
-  const sessionHeader = c.req.header("x-symbio-session") || undefined;
+  const header = c.req.header("x-symbio-session") || undefined;
+  const sessionHeader = header ? (aliases.get(header) ?? header) : undefined;
   const requests = Array.isArray(body) ? body : [body];
   const responses = (await Promise.all(requests.map((r) => handleOne(r, token, resolve, sessionHeader)))).filter((r) => r !== null);
   if (responses.length === 0) return c.body(null, 202); // notifications only

@@ -22,7 +22,7 @@ and align the rest.
 
 | Term | Means | pt-BR | In the code |
 |---|---|---|---|
-| **runtime** | The program that runs the agents' conversations: OpenCode, GitHub Copilot CLI or Claude Code | runtime | `AgentRuntime`, `RuntimeKind` |
+| **runtime** | The program that runs the agents' conversations: OpenCode, GitHub Copilot CLI, Claude Code or Codex | runtime | `AgentRuntime`, `RuntimeKind` |
 | **model** | The AI model an agent runs on (`provider/model`) | modelo | |
 | **reasoning effort** | How much a model thinks before answering (low, medium, high…) | esforço de raciocínio | `effort`, `modelEfforts` |
 | **session** | One conversation of an agent with its runtime. Earlier ones stay readable | sessão | `sessionId`, `previousSessions` |

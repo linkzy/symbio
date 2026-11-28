@@ -4,13 +4,13 @@
 // Sessions are identified by the runtime's own ids. Events and conversation history use one
 // vocabulary for every runtime: the one OpenCode v2 uses (docs/opencode-api.md), which the team
 // logic and the chat were first built on. Other adapters translate into it (docs/copilot-api.md,
-// docs/claude-api.md).
+// docs/claude-api.md, docs/codex-api.md).
 
 import type { EventEmitter } from "node:events";
 import type { Usage } from "../costs.js";
 import type { PermissionRule } from "../guard.js";
 
-export type RuntimeKind = "opencode" | "copilot" | "claude";
+export type RuntimeKind = "opencode" | "copilot" | "claude" | "codex";
 export type RuntimeState = "stopped" | "starting" | "running" | "crashed";
 
 /**
@@ -95,7 +95,7 @@ export interface NewSession {
 
 export interface AgentRuntime extends EventEmitter<RuntimeEvents> {
   readonly kind: RuntimeKind;
-  /** For people: "OpenCode", "GitHub Copilot CLI", "Claude Code". */
+  /** For people: "OpenCode", "GitHub Copilot CLI", "Claude Code", "Codex". */
   readonly label: string;
   readonly state: RuntimeState;
   readonly version: string | null;

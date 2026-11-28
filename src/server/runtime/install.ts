@@ -10,7 +10,7 @@
 // the copy in Symbio's node_modules.
 
 import { execFile, spawn } from "node:child_process";
-import { existsSync, readFileSync, statSync } from "node:fs";
+import { existsSync, readdirSync, readFileSync, statSync } from "node:fs";
 import { promises as fs } from "node:fs";
 import { createRequire } from "node:module";
 import path from "node:path";
@@ -107,6 +107,32 @@ export const RUNTIME_PACKAGES: Record<RuntimeKind, RuntimePackage> = {
     env: "SYMBIO_CLAUDE_SDK",
     command: "claude",
     // Like Copilot's: the SDK speaks to the Claude Code version it comes with (docs/claude-api.md).
+    computerUsable: false,
+  },
+  codex: {
+    kind: "codex",
+    label: "Codex",
+    description: "OpenAI's agent runtime (Codex CLI). Agents run on OpenAI's models: with a ChatGPT account (free ones included, with a monthly allowance) or an OpenAI API key.",
+    needs: "a ChatGPT account (sign in from Settings) or an OpenAI API key set up in Codex.",
+    npm: "@openai/codex",
+    sizeMB: 530,
+    // Codex's own program, from the platform package that comes with it (vendor/<target>/bin).
+    entry: (dir) => {
+      const scope = path.dirname(dir);
+      const exe = process.platform === "win32" ? "codex.exe" : "codex";
+      const names = existsSync(scope) ? readdirSync(scope) : [];
+      for (const name of names.filter((n) => n.startsWith(`codex-${process.platform}-${process.arch}`))) {
+        const vendor = path.join(scope, name, "vendor");
+        for (const target of existsSync(vendor) ? readdirSync(vendor) : []) {
+          const file = path.join(vendor, target, "bin", exe);
+          if (existsSync(file)) return file;
+        }
+      }
+      return null;
+    },
+    env: "SYMBIO_CODEX_BIN",
+    command: "codex",
+    // Symbio speaks Codex's app-server protocol, which changes between versions (docs/codex-api.md).
     computerUsable: false,
   },
 };

@@ -5,6 +5,15 @@ versions follow [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+- **Codex as an agent runtime** ([#75](https://github.com/linkzy/symbio/issues/75)). OpenAI's Codex CLI, next to OpenCode,
+  GitHub Copilot CLI and Claude Code: install it from Settings → Agent runtimes (or the first run), sign in with your
+  ChatGPT account (a free one works, with a monthly allowance) with a code, and pick it for a project or move a project
+  to it. Symbio's rules answer Codex's approval requests; its tools, skills, plan and messages work as on the other
+  runtimes. In preview: Codex's app server is marked experimental, an agent isn't told why Symbio refused a step (the
+  chat shows it), long commands end with their turn, and on macOS and Linux commands Codex considers safe (`cat`,
+  `ls`) may run without Symbio's rules.
+- Agents can't read Claude Code's sign-in (`~/.claude/.credentials.json`) or Codex's (`~/.codex/auth.json`).
+
 ## [0.40.0]
 
 - **Claude Code as an agent runtime** ([#74](https://github.com/linkzy/symbio/issues/74)). Next to OpenCode and GitHub

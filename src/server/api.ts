@@ -9,6 +9,7 @@ import { computerVersion, findOnPath, hasInstalledCopy, isInstalled, knownVersio
 import { loadRuntimeSettings, setFromComputer } from "./runtime/settings.js";
 import { CopilotRuntime } from "./copilot/runtime.js";
 import { ClaudeRuntime } from "./claude/runtime.js";
+import { CodexRuntime } from "./codex/runtime.js";
 import { validCommandPattern, type Approval } from "./remote.js";
 import type { Autonomy, CoreMode, Depth, NotifyLevel, StartChoice, ReviewBy, Store, Project, DocsLocation, HelperWorkspace, ProjectConnection } from "./store.js";
 import { existsSync, promises as fs } from "node:fs";
@@ -198,6 +199,7 @@ export function createApi(store: Store, runtime: OpencodeRuntime, team: Team, co
   const runtimeView = (r: AgentRuntime) => {
     const copilot = r instanceof CopilotRuntime ? r : null;
     const claude = r instanceof ClaudeRuntime ? r : null;
+    const codex = r instanceof CodexRuntime ? r : null;
     const pkg = RUNTIME_PACKAGES[r.kind];
     const found = locate(r.kind);
     const install = installer.state(r.kind);
@@ -228,11 +230,12 @@ export function createApi(store: Store, runtime: OpencodeRuntime, team: Team, co
       state: r.state,
       version: r.version,
       error: r.lastError,
-      login: copilot?.login ?? claude?.login ?? null,
-      signIn: copilot?.pendingSignIn ?? null,
+      login: copilot?.login ?? claude?.login ?? codex?.login ?? null,
+      // A device code to enter (GitHub's for Copilot, OpenAI's for Codex).
+      signIn: copilot?.pendingSignIn ?? (codex?.pendingSignIn ? { userCode: codex.pendingSignIn.userCode, verificationUri: codex.pendingSignIn.verificationUri, expiresAt: 0 } : null),
       // Claude Code's sign-in is a page to open (its own login), not a device code.
       signInPage: claude?.pendingSignIn?.url ?? null,
-      signInError: copilot?.signInError ?? claude?.signInError ?? null,
+      signInError: copilot?.signInError ?? claude?.signInError ?? codex?.signInError ?? null,
     };
   };
   api.get("/runtimes", (c) => c.json([...team.runtimes.values()].map(runtimeView)));
@@ -274,6 +277,27 @@ export function createApi(store: Store, runtime: OpencodeRuntime, team: Team, co
     if (!(r instanceof CopilotRuntime)) throw new HttpError(404, "GitHub Copilot CLI isn't available in this Symbio.");
     return r;
   };
+  const codexRuntime = () => {
+    const r = team.runtimes.get("codex");
+    if (!(r instanceof CodexRuntime)) throw new HttpError(404, "Codex isn't available in this Symbio.");
+    return r;
+  };
+  // Signing in to ChatGPT with a device code: the code to enter on OpenAI's page; it completes in the background.
+  api.post("/runtimes/codex/sign-in", async (c) => {
+    const r = codexRuntime();
+    try {
+      await team.runtimeFor({ runtime: "codex" });
+      await r.beginSignIn();
+    } catch (err) {
+      return c.json({ error: (err as Error).message }, 400);
+    }
+    return c.json(runtimeView(r));
+  });
+  api.delete("/runtimes/codex/sign-in", async (c) => {
+    const r = codexRuntime();
+    await r.cancelSignIn();
+    return c.json(runtimeView(r));
+  });
   const claudeRuntime = () => {
     const r = team.runtimes.get("claude");
     if (!(r instanceof ClaudeRuntime)) throw new HttpError(404, "Claude Code isn't available in this Symbio.");
@@ -282,7 +306,7 @@ export function createApi(store: Store, runtime: OpencodeRuntime, team: Team, co
   // Starts a runtime with a sign-in (it otherwise starts with the first project that uses it) and reads who it's signed in as.
   api.post("/runtimes/:kind/check", async (c) => {
     const kind = c.req.param("kind");
-    const r = kind === "claude" ? claudeRuntime() : kind === "copilot" ? copilotRuntime() : null;
+    const r = kind === "claude" ? claudeRuntime() : kind === "copilot" ? copilotRuntime() : kind === "codex" ? codexRuntime() : null;
     if (!r) return c.json({ error: `"${kind}" has no sign-in to check.` }, 404);
     try {
       await team.runtimeFor({ runtime: r.kind });
@@ -406,7 +430,7 @@ export function createApi(store: Store, runtime: OpencodeRuntime, team: Team, co
   // A runtime's models (?runtime=copilot); the runtime is started if it isn't yet.
   api.get("/models", async (c) => {
     const asked = c.req.query("runtime");
-    const kind: RuntimeKind = asked === "copilot" || asked === "claude" ? asked : "opencode";
+    const kind: RuntimeKind = asked === "copilot" || asked === "claude" || asked === "codex" ? asked : "opencode";
     let models;
     try {
       models = await (await team.runtimeFor({ runtime: kind })).listModels();

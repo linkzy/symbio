@@ -34,8 +34,8 @@ after(async () => {
 
 test(
   "usage can be grouped by provider and model, and narrowed to one provider",
-  // Claude Code's models all come from Claude Code itself: there's no second provider to group by.
-  { skip: RUNTIME === "claude" && "Claude Code has a single provider" },
+  // Claude Code's and Codex's models all come from the runtime itself: there's no second provider to group by.
+  { skip: (RUNTIME === "claude" || RUNTIME === "codex") && `${RUNTIME} has a single provider` },
   async () => {
     const models = [MODEL, OTHER];
     const { project, core } = await projectWithCore(symbio, "Usage providers", { models });

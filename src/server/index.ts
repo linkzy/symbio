@@ -17,6 +17,7 @@ import { bus } from "./bus.js";
 import { OpencodeRuntime } from "./opencode/runtime.js";
 import { CopilotRuntime } from "./copilot/runtime.js";
 import { ClaudeRuntime } from "./claude/runtime.js";
+import { CodexRuntime } from "./codex/runtime.js";
 import { runtimeOf, type RuntimeKind } from "./runtime/types.js";
 import { isInstalled, RUNTIME_PACKAGES, RuntimeInstaller } from "./runtime/install.js";
 import { Store, globalDir } from "./store.js";
@@ -93,12 +94,14 @@ async function main() {
   const copilot = new CopilotRuntime(path.join(globalDir, "copilot"));
   // Claude Code: a process per open session (docs/claude-api.md); what Symbio keeps of them in its own folder.
   const claude = new ClaudeRuntime(path.join(globalDir, "claude"));
-  const team = new Team(store, [runtime, copilot, claude], `http://127.0.0.1:${PORT}`);
+  // Codex: one app-server process for every conversation (docs/codex-api.md).
+  const codex = new CodexRuntime(path.join(globalDir, "codex"));
+  const team = new Team(store, [runtime, copilot, claude, codex], `http://127.0.0.1:${PORT}`);
   // The computer's load: agents' programs, the load guard (machine.ts).
   const machine = new MachineMonitor(
     globalDir,
     () => [
-      ...[runtime, copilot].filter((r) => r.state === "running" && r.pid).map((r) => ({ pid: r.pid!, label: r.label })),
+      ...[runtime, copilot, codex].filter((r) => r.state === "running" && r.pid).map((r) => ({ pid: r.pid!, label: r.label })),
       ...(claude.state === "running" ? claude.pids().map((pid) => ({ pid, label: claude.label })) : []),
     ],
     () => store.list().some((p) => p.agents.some((a) => a.status === "busy")),
@@ -294,7 +297,7 @@ const installer = new RuntimeInstaller();
   const usedBy = (kind: RuntimeKind) =>
     projects.filter((p) => (p.runtime ?? "opencode") === kind || p.agents.some((a) => runtimeOf(a) === kind && a.status !== "stopped"));
   const active = (kind: RuntimeKind) => projects.some((p) => p.agents.some((a) => runtimeOf(a) === kind && a.status !== "stopped"));
-  for (const r of [runtime, copilot, claude]) {
+  for (const r of [runtime, copilot, claude, codex]) {
     const label = RUNTIME_PACKAGES[r.kind].label;
     const start = () => {
       console.log(`Starting ${label}…`);
@@ -324,7 +327,7 @@ const installer = new RuntimeInstaller();
     machine.stop();
     updates.stop();
     stopRunningChecks();
-    await Promise.all([runtime.stop(), copilot.stop(), claude.stop()]);
+    await Promise.all([runtime.stop(), copilot.stop(), claude.stop(), codex.stop()]);
     process.exit(0);
   };
   process.on("SIGINT", () => void shutdown?.());

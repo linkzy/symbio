@@ -135,6 +135,7 @@ const RUNTIME_CHOICE: Record<RuntimeKind, MessageKey> = {
   opencode: "newProject.runtime.opencode",
   copilot: "newProject.runtime.copilot",
   claude: "newProject.runtime.claude",
+  codex: "newProject.runtime.codex",
 };
 
 function NewProjectDialog({ onClose, initialRuntime, runtimes }: { onClose: () => void; initialRuntime: RuntimeKind; runtimes: RuntimeView[] }) {

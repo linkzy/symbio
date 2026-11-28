@@ -4,7 +4,7 @@
 // several test files at once: every file starts its own Symbio, ports and folders, so they don't
 // share anything.
 //
-//   node scripts/e2e.mjs                         every test, on OpenCode, GitHub Copilot CLI and Claude Code
+//   node scripts/e2e.mjs                         every test, on OpenCode, GitHub Copilot CLI, Claude Code and Codex
 //   node scripts/e2e.mjs --runtime copilot       one runtime
 //   node scripts/e2e.mjs tests/e2e/team.test.ts  some files (on each runtime)
 //   node scripts/e2e.mjs --jobs 1                test files at once per runtime (default: from this
@@ -26,7 +26,7 @@ const take = (flag, hasValue = true) => {
 const runtimeArg = take("--runtime");
 const serial = !!take("--serial", false);
 const jobsArg = take("--jobs") ?? process.env.SYMBIO_E2E_JOBS;
-const runtimes = runtimeArg ? [runtimeArg] : ["opencode", "copilot", "claude"];
+const runtimes = runtimeArg ? [runtimeArg] : ["opencode", "copilot", "claude", "codex"];
 const files = args.length ? args : ["tests/e2e/*.test.ts"];
 const tsx = path.join(path.dirname(createRequire(import.meta.url).resolve("tsx/package.json")), "dist", "cli.mjs");
 

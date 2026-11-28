@@ -21,9 +21,12 @@ Problems people ran into, to fix.
   (the Windows installer does it; otherwise https://aka.ms/vs/17/release/vc_redist.x64.exe).
 - On a minimal Linux, the installer may ask for `libatomic1` (Node.js needs it): `sudo apt install libatomic1`.
 - One person per Symbio: no accounts or sharing; each person runs their own.
-- Three agent runtimes: OpenCode, GitHub Copilot CLI (preview) and Claude Code (preview). On Claude Code a
-  message already sent can't be taken back before the agent reads it, and a task's changes come from
-  the agent's edits, not from a diff ([claude-api.md](claude-api.md)). The roadmap's [Ideas](roadmap.md#ideas) has Codex.
+- Four agent runtimes: OpenCode, GitHub Copilot CLI (preview), Claude Code (preview) and Codex (preview).
+  On Claude Code a message already sent can't be taken back before the agent reads it, and a task's
+  changes come from the agent's edits, not from a diff ([claude-api.md](claude-api.md)). On Codex an
+  agent isn't told why Symbio refused a step (the chat shows it), long commands don't outlive their
+  turn, and a file written with a command isn't in a task's changes; on macOS and Linux, commands Codex
+  considers safe (`cat`, `ls`…) may run without Symbio's rules ([codex-api.md](codex-api.md)).
 - Agent safety rules are pattern-based, not a sandbox (see [security.md](security.md)): agents run as
   your user.
 - No hard CPU or memory limits for what agents start: they run at low priority, and the load guard

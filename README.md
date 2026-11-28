@@ -61,8 +61,8 @@ curl -fsSL https://symbio.linkzy.dev/install | sh   # macOS and Linux
 Or, with Node.js 22+ already there: `npm install -g symbio`, then `sym`.
 
 Symbio opens in your browser. The first time, the Projects page walks you through what it needs: an
-agent runtime (OpenCode, GitHub Copilot CLI or Claude Code, installed for Symbio or the one already
-on your computer), its models (OpenCode's free ones need no account), and git (optional, recommended), then
+agent runtime (OpenCode, GitHub Copilot CLI, Claude Code or Codex, installed for Symbio or the one
+already on your computer), its models (OpenCode's free ones need no account), and git (optional, recommended), then
 **New project**, where you tell core what you want. core says what it understood and you pick how to
 start: **go ahead**, or brainstorm, a briefing or grilling first. Installing, updating, removing, all the commands and
 remote access are in [docs/usage.md](docs/usage.md).
@@ -126,8 +126,8 @@ moment; the agent that asked carries on.
 - **You stay in control.** Questions (or core's questions about a feature, grouped in a briefing),
   decisions, permission requests and deploy approvals collect in **Needs you**; you can review every
   task yourself or let core do it.
-- **Your choice of runtime and models.** OpenCode, GitHub Copilot CLI or Claude Code per project, with
-  any model they offer; move a project from one to another; pin an agent to its model; set reasoning effort.
+- **Your choice of runtime and models.** OpenCode, GitHub Copilot CLI, Claude Code or Codex per project,
+  with any model they offer; move a project from one to another; pin an agent to its model; set reasoning effort.
 - **Connections without exposing secrets.** Agents push to GitHub, call Azure DevOps or deploy over
   SSH/FTP through Symbio, which holds the credentials and can ask you before each action.
 - **Built for long-running work.** Crash recovery, a watchdog, model fallback, fresh sessions with
@@ -163,12 +163,12 @@ in [docs/architecture.md](docs/architecture.md).
 
 ## Engineering highlights
 
-- **One interface, three runtimes.** The team logic only knows `AgentRuntime`. The Copilot and Claude
-  Code adapters translate their SDKs' events into the same vocabulary as OpenCode's, so plans,
+- **One interface, four runtimes.** The team logic only knows `AgentRuntime`. The Copilot, Claude Code
+  and Codex adapters translate their events into the same vocabulary as OpenCode's, so plans,
   messages, rules and the UI are identical on each.
 - **Every end-to-end test runs on each runtime.** Browser tests (Playwright) drive the real app
   against stand-in runtimes that script the agents, so they need no API key and run in CI on every
-  pull request. Contract tests check the real OpenCode, Copilot CLI and Claude Code APIs Symbio relies on.
+  pull request. Contract tests check the real OpenCode, Copilot CLI, Claude Code and Codex APIs Symbio relies on.
 - **Gated releases.** Pushing a version tag runs typecheck, unit, contract and end-to-end tests,
   then publishes to npm with provenance and writes the GitHub release.
 - **Safety by default.** Every tool call is checked against rules (no killing processes by name, no
@@ -195,6 +195,7 @@ An honest list; see [docs/known-issues.md](docs/known-issues.md) for details and
 | **One person** | No accounts or sharing; remote access lets you, not others, use it from another device. |
 | **GitHub Copilot CLI** | In preview: it relies on the Copilot SDK, which is new. |
 | **Claude Code** | In preview: through the Claude Agent SDK; each agent in use is a Claude Code process of its own (about 165 MB). |
+| **Codex** | In preview: through `codex app-server`, which Codex marks experimental. |
 | **Conversations** | They live in the runtime's storage on this computer; a project moved to another machine keeps its docs and plan, not its agents' sessions. |
 | **Languages** | English and Portuguese (Brazil), the browser's language by default; Spanish, French and German in progress. |
 

@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from "react";
-import { Bot, Check, Download, ExternalLink, Loader2, LogIn, Sparkles, SquareTerminal, Trash2 } from "lucide-react";
+import { Bot, Check, Download, ExternalLink, Hexagon, Loader2, LogIn, Sparkles, SquareTerminal, Trash2 } from "lucide-react";
 import { api, subscribe, type RuntimeKind, type RuntimeView } from "./api";
 import { useI18n } from "./i18n";
 
@@ -41,14 +41,15 @@ const ICONS: Record<RuntimeKind, React.ReactNode> = {
   opencode: <Bot size={16} />,
   copilot: <SquareTerminal size={16} />,
   claude: <Sparkles size={16} />,
+  codex: <Hexagon size={16} />,
 };
 
 /** The runtimes this interface describes in its own language (the server's text is English). */
-const KNOWN: RuntimeKind[] = ["opencode", "copilot", "claude"];
+const KNOWN: RuntimeKind[] = ["opencode", "copilot", "claude", "codex"];
 
 export const size = (mb: number) => (mb >= 1000 ? `${(mb / 1000).toFixed(1)} GB` : `${mb} MB`);
 
-/** One runtime: what it is, installing or removing it, and (GitHub Copilot, Claude Code) signing in. */
+/** One runtime: what it is, installing or removing it, and (GitHub Copilot, Claude Code, Codex) signing in. */
 export function RuntimeCard({ view, onChange }: { view: RuntimeView; onChange: () => void }) {
   const { t } = useI18n();
   const [busy, setBusy] = useState(false);
@@ -117,6 +118,7 @@ export function RuntimeCard({ view, onChange }: { view: RuntimeView; onChange: (
       )}
       {view.installed && view.kind === "copilot" && <CopilotSignIn view={view} onChange={onChange} />}
       {view.installed && view.kind === "claude" && <ClaudeSignIn view={view} onChange={onChange} />}
+      {view.installed && view.kind === "codex" && <CodexSignIn view={view} onChange={onChange} />}
       {(error || view.installError) && <div className="error">{error ?? t("agents.runtimes.installError", { error: view.installError ?? "" })}</div>}
     </div>
   );
@@ -330,6 +332,81 @@ export function ClaudeSignIn({ view, onChange }: { view: RuntimeView; onChange: 
               {t("agents.runtimes.claude.sendCode")}
             </button>
           </form>
+        </div>
+      )}
+      {(error || view.signInError) && <div className="error">{error ?? view.signInError}</div>}
+    </div>
+  );
+}
+
+/** Who Codex is signed in as, and signing in to ChatGPT with a device code (entered on OpenAI's page). */
+export function CodexSignIn({ view, onChange }: { view: RuntimeView; onChange: () => void }) {
+  const { t } = useI18n();
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  // While the human enters the code, watch for the sign-in to complete.
+  useEffect(() => {
+    if (!view.signIn) return;
+    const timer = setInterval(onChange, 2000);
+    return () => clearInterval(timer);
+  }, [view.signIn?.userCode]); // eslint-disable-line react-hooks/exhaustive-deps
+
+  const run = async (action: () => Promise<RuntimeView>) => {
+    setBusy(true);
+    setError(null);
+    try {
+      await action();
+    } catch (e) {
+      setError((e as Error).message);
+    } finally {
+      setBusy(false);
+      onChange();
+    }
+  };
+
+  const running = view.state === "running";
+  return (
+    <div className="copilot-sign-in">
+      <div className="row" style={{ gap: 10 }}>
+        <div className="grow small">
+          {!running ? (
+            <span className="subtle">{t("agents.runtimes.startsWhenUsed")}</span>
+          ) : view.login ? (
+            <span className="copilot-login">
+              <span className="dot busy" /> {t("agents.runtimes.signedInAs", { login: view.login })}
+            </span>
+          ) : (
+            <span>{t("agents.runtimes.codex.notSignedIn")}</span>
+          )}
+        </div>
+        {!running ? (
+          <button className="btn sm" onClick={() => run(api.checkCodex)} disabled={busy}>
+            {busy ? t("agents.runtimes.starting") : t("agents.runtimes.checkSignIn")}
+          </button>
+        ) : !view.login && !view.signIn ? (
+          <button className="btn sm primary" onClick={() => run(api.codexSignIn)} disabled={busy}>
+            <LogIn size={13} />
+            {busy ? t("agents.runtimes.starting") : t("agents.runtimes.codex.signIn")}
+          </button>
+        ) : null}
+      </div>
+      {running && !view.login && !view.signIn && <p className="runtime-card-desc subtle">{t("agents.runtimes.codex.other")}</p>}
+      {view.signIn && (
+        <div className="sign-in-code">
+          <div className="small">{t("agents.runtimes.codex.enterCode")}</div>
+          <code className="device-code">{view.signIn.userCode}</code>
+          <div className="row" style={{ gap: 8, flexWrap: "wrap" }}>
+            <a className="btn sm primary" href={view.signIn.verificationUri} target="_blank" rel="noreferrer">
+              <ExternalLink size={13} />
+              {t("agents.runtimes.codex.openPage")}
+            </a>
+            <button className="btn sm ghost" onClick={() => run(api.cancelCodexSignIn)} disabled={busy}>
+              {t("common.cancel")}
+            </button>
+            <span className="subtle small row" style={{ gap: 6 }}>
+              <Loader2 size={13} className="spin" /> {t("agents.runtimes.claude.waiting")}
+            </span>
+          </div>
         </div>
       )}
       {(error || view.signInError) && <div className="error">{error ?? view.signInError}</div>}

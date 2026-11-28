@@ -85,7 +85,8 @@ const RUN_DOWNLOADED_PATTERNS = [
 const INSTALL_PATTERNS = [...PACKAGE_INSTALL_PATTERNS, ...RUN_DOWNLOADED_PATTERNS];
 
 // Agents never read private keys, Symbio's secret store, the UI key (which would let
-// them approve their own actions), their approvals or OpenCode's provider logins.
+// them approve their own actions), their approvals or the runtimes' logins (OpenCode's providers,
+// Claude Code's and Codex's sign-ins).
 const SECRET_PATHS = [
   "*\\.ssh\\*",
   "*/.ssh/*",
@@ -99,6 +100,10 @@ const SECRET_PATHS = [
   "*/.symbio/backups*",
   "*\\opencode\\auth.json",
   "*/opencode/auth.json",
+  "*\\.claude\\.credentials.json",
+  "*/.claude/.credentials.json",
+  "*\\.codex\\auth.json",
+  "*/.codex/auth.json",
 ];
 const SECRET_SHELL = [
   "*.ssh/*",
@@ -112,6 +117,8 @@ const SECRET_SHELL = [
   "*.symbio*approvals*",
   "*.symbio*backups*",
   "*opencode*auth.json*",
+  "*claude*.credentials.json*",
+  "*codex*auth.json*",
 ];
 
 // What decides which programs Symbio runs and how (its settings, the runtimes it installed, the
@@ -124,19 +131,29 @@ const SECRET_SHELL = [
 // So are the Node.js and the Symbio package the one-line installer puts in ~/.symbio (node, app):
 // Symbio itself runs from them.
 const SYMBIO_FILES = ["runtime-settings.json", "config.json", "connections.json", "machine.json", "updates.json", "notifications.json", "opencode.pid", "project.json"];
-const SYMBIO_FOLDERS = ["runtimes", "bin", "copilot", "claude", "skills", "node", "app"];
+const SYMBIO_FOLDERS = ["runtimes", "bin", "copilot", "claude", "codex", "skills", "node", "app"];
 const RUNTIME_EXECUTABLES = ["opencode.cmd", "opencode.exe", "opencode.ps1", "opencode.bat"];
 // Claude Code runs the hooks in its settings (the project's .claude/settings.json and
-// settings.local.json, the human's ~/.claude/settings.json) itself, outside these rules.
+// settings.local.json, the human's ~/.claude/settings.json) itself, outside these rules; Codex those
+// in its config.toml and hooks.json (~/.codex, and a project's .codex), and its rules decide which
+// commands run without asking.
 const CLAUDE_SETTINGS = ["settings.json", "settings.local.json"];
+const CODEX_SETTINGS = ["config.toml", "hooks.json"];
 const SYMBIO_CONTROL_PATHS = [
   ...CLAUDE_SETTINGS.flatMap((f) => [`*\\.claude\\${f}`, `*/.claude/${f}`]),
+  ...CODEX_SETTINGS.flatMap((f) => [`*\\.codex\\${f}`, `*/.codex/${f}`]),
+  // Codex's rules can let commands run without asking Symbio.
+  "*\\.codex\\rules\\*",
+  "*/.codex/rules/*",
   ...SYMBIO_FILES.flatMap((f) => [`*\\.symbio\\${f}`, `*/.symbio/${f}`]),
   ...SYMBIO_FOLDERS.flatMap((d) => [`*\\.symbio\\${d}\\*`, `*/.symbio/${d}/*`]),
   ...RUNTIME_EXECUTABLES.flatMap((f) => [`*\\${f}`, `*/${f}`]),
 ];
 const SYMBIO_CONTROL_SHELL = [
   ...CLAUDE_SETTINGS.flatMap((f) => [`*.claude\\${f}*`, `*.claude/${f}*`]),
+  ...CODEX_SETTINGS.flatMap((f) => [`*.codex\\${f}*`, `*.codex/${f}*`]),
+  "*.codex\\rules*",
+  "*.codex/rules*",
   ...SYMBIO_FILES.flatMap((f) => [`*.symbio\\${f}*`, `*.symbio/${f}*`]),
   // Skills' own scripts run from their folder: only their files are protected (edit rules above).
   // Claude Code reaches them through ~/.symbio/claude/plugin; what Symbio keeps there is protected by name.

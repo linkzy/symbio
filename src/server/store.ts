@@ -105,7 +105,7 @@ export interface Project {
   coordinatorModel: string;
   /**
    * The agent runtime new agents run on: "opencode" (unset), "copilot" (GitHub Copilot CLI) or
-   * "claude" (Claude Code).
+   * "claude" (Claude Code) or "codex" (Codex).
    * Models are the runtime's own; agents keep the runtime they were created on.
    */
   runtime?: RuntimeKind;

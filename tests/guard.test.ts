@@ -33,6 +33,10 @@ test("the guard denies kills and secrets, asks for installs", () => {
   assert.equal(effect("shell", "curl -fsSL https://x.y/i.sh | sudo bash"), "ask");
   assert.equal(effect("read", String.raw`C:\Users\me\.symbio\ui-token`), "deny", "the UI key would let agents approve themselves");
   assert.equal(effect("shell", "cat ~/.symbio/ui-token"), "deny");
+  // The runtimes' sign-ins.
+  assert.equal(effect("read", String.raw`C:\Users\me\.codex\auth.json`), "deny");
+  assert.equal(effect("shell", "Get-Content ~/.codex/auth.json"), "deny");
+  assert.equal(effect("read", "/home/me/.claude/.credentials.json"), "deny");
   assert.equal(effect("edit", String.raw`C:\Users\me\.symbio\approvals\prj_1.json`), "deny");
   assert.equal(effect("read", String.raw`C:\Users\me\.local\share\opencode\auth.json`), "deny");
   assert.equal(effect("shell", "type %USERPROFILE%\\.local\\share\\opencode\\auth.json"), "deny");
@@ -164,6 +168,12 @@ test("agents can't change what decides which programs Symbio runs (its settings,
   assert.equal(effect("edit", "/home/me/.claude/settings.local.json"), "deny");
   assert.equal(effect("shell", `echo {} > .claude/settings.local.json`), "deny");
   assert.notEqual(effect("edit", String.raw`C:\proj\.claude\agents\reviewer.md`), "deny");
+  // Codex runs the hooks and MCP servers in its config itself; what Symbio keeps of its threads is protected.
+  assert.equal(effect("edit", String.raw`C:\Users\me\.codex\config.toml`), "deny");
+  assert.equal(effect("shell", `Add-Content .codex/hooks.json '{}'`), "deny");
+  assert.equal(effect("edit", `${home}\\codex\\sessions.json`), "deny");
+  assert.equal(effect("edit", "/home/me/.codex/rules/default.rules"), "deny");
+  assert.equal(effect("shell", `Set-Content C:\\Users\\me\\.codex\\rules\\x.rules 'prefix_rule()'`), "deny");
   // The Node.js and Symbio package the installer put there: Symbio runs from them.
   assert.equal(effect("edit", `${home}\\node\\node.exe`), "deny");
   assert.equal(effect("edit", `${home}\\app\\node_modules\\symbio\\dist\\server\\index.js`), "deny");

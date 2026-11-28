@@ -46,24 +46,27 @@ groups and the whole interface translatable, with a language per issue), then re
 
 1. ✅ **Claude Code as an agent runtime.** ([#74](https://github.com/linkzy/symbio/issues/74)) Done in 0.40.0: through
    the Claude Agent SDK, behind `AgentRuntime` like GitHub Copilot CLI, so people who pay for Claude can use Symbio without
-   switching tools. Codex and Gemini CLI can follow the same way.
-2. **Which skills were used.** ([#63](https://github.com/linkzy/symbio/issues/63)) Loading a skill shows as a step in
+   switching tools.
+2. ✅ **Codex as an agent runtime.** ([#75](https://github.com/linkzy/symbio/issues/75)) Done, next release: OpenAI's agent CLI, through
+   `codex app-server` (the protocol VS Code's Codex extension uses), behind `AgentRuntime`: people with ChatGPT or an
+   OpenAI API key can use Symbio without switching tools.
+3. **Which skills were used.** ([#63](https://github.com/linkzy/symbio/issues/63)) Loading a skill shows as a step in
    the chat, and each agent's skills chip says which it used, so you can see whether skills pay off.
-3. **Task priorities.** ([#4](https://github.com/linkzy/symbio/issues/4)) A priority on each task in the plan (e.g. urgent, high, normal, low), shown
+4. **Task priorities.** ([#4](https://github.com/linkzy/symbio/issues/4)) A priority on each task in the plan (e.g. urgent, high, normal, low), shown
    on the Kanban cards and used to sort columns. core sets it when it plans or adds tasks and can
    change it (its plan tools take it), the human can change it on the board, and core is told when
    the human does, so it picks up urgent work first. Helpers see it with their task.
-4. **Model fallback that fits the conversation.** ([#38](https://github.com/linkzy/symbio/issues/38)) Retry the same model on network errors
+5. **Model fallback that fits the conversation.** ([#38](https://github.com/linkzy/symbio/issues/38)) Retry the same model on network errors
    before switching; prefer models whose context holds the conversation; when none does, ask the human
    (continue in a fresh session from a handoff note, go back to the original model, or pick another).
-5. **Create a project from a git repository.** ([#11](https://github.com/linkzy/symbio/issues/11)) In the New project dialog, an option to clone a
+6. **Create a project from a git repository.** ([#11](https://github.com/linkzy/symbio/issues/11)) In the New project dialog, an option to clone a
    repository (GitHub, Azure DevOps or any git URL, using the matching connection when it's private)
    into a folder and open it as a project, e.g. to continue on another computer. Tucked under an
    advanced option, so it doesn't get in the way of people who don't use git.
-6. **Rules register on import.** ([#12](https://github.com/linkzy/symbio/issues/12)) When importing an existing project, offer to build the register
+7. **Rules register on import.** ([#12](https://github.com/linkzy/symbio/issues/12)) When importing an existing project, offer to build the register
    from the project and from sources the human points to (e-mails, meeting notes, manuals), marking
    rules found only in the work as unsourced.
-7. **Talk to Symbio.** ([#6](https://github.com/linkzy/symbio/issues/6)) A spoken conversation with core, hands-free: e.g. from a phone connected to
+8. **Talk to Symbio.** ([#6](https://github.com/linkzy/symbio/issues/6)) A spoken conversation with core, hands-free: e.g. from a phone connected to
    the car over Bluetooth, with Symbio working on the computer at home (remote access). Not just
    dictation into the chat box:
    - Only what core says to the human is read aloud: never tool calls, command output, messages
@@ -78,7 +81,7 @@ groups and the whole interface translatable, with a language per issue), then re
    Builds on the phone layout and on telling apart, in core's replies, what's for the human from
    the team's work. To check first: the browsers' own speech recognition and voices (quality,
    languages, whether they keep working with the screen off) against a speech service.
-8. **Filters for a project's skills.** ([#60](https://github.com/linkzy/symbio/issues/60)) Project settings → Skills
+9. **Filters for a project's skills.** ([#60](https://github.com/linkzy/symbio/issues/60)) Project settings → Skills
    gets the library's search and categories, and Select all / Clear for the skills shown.
 
 **Small improvements**, also open to anyone, each with an issue and where to start: the browser tab showing what needs you (#24), unread markers on agents (#25), opening a
@@ -94,9 +97,8 @@ German (#70), three languages at a time (more once these are in). All [good firs
 Collected, not sorted or promised yet.
 
 - **Images as before and after** in a task's changes, side by side, instead of a text diff.
-- **Codex and Gemini CLI (more agent CLIs).** Run teams on the agent tools people already use and
-  pay for. Claude Code came first (#74); each is an adapter behind `AgentRuntime` (the Claude Agent
-  SDK's shape is closest to Codex's SDK), and #59 (using an install already on the computer).
+- **Gemini CLI (more agent CLIs).** Run teams on the agent tools people already use and pay for.
+  Claude Code (#74) and Codex (#75) came first; each is an adapter behind `AgentRuntime`.
 - **A generic connection** *(when a specific type isn't enough)*. Named secret values that Symbio
   hands to a command it runs as environment variables (e.g. `FTP_PASSWORD` for a project's deploy
   script, or any CLI), with the output scrubbed and *Ask me* by default. Weaker than the other
