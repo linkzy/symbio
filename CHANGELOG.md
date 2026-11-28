@@ -5,10 +5,6 @@ versions follow [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
-- Codex on Linux: every command asks Symbio, reads like `cat` and `ls` included (verified), so Symbio's rules apply there
-  as on Windows; the 0.41.0 note that safe commands may skip them was wrong. Commands are shown and checked without
-  Linux's shell around them, quotes included.
-
 ## [0.41.0]
 
 - **Codex as an agent runtime** ([#75](https://github.com/linkzy/symbio/issues/75)). OpenAI's Codex CLI, next to OpenCode,
@@ -16,8 +12,9 @@ versions follow [Semantic Versioning](https://semver.org/).
   ChatGPT account (a free one works, with a monthly allowance) with a code, and pick it for a project or move a project
   to it. Symbio's rules answer Codex's approval requests; its tools, skills, plan and messages work as on the other
   runtimes. In preview: Codex's app server is marked experimental, an agent isn't told why Symbio refused a step (the
-  chat shows it), long commands end with their turn, and on macOS and Linux commands Codex considers safe (`cat`,
-  `ls`) may run without Symbio's rules.
+  chat shows it), and long commands end with their turn. Every command asks Symbio first, reads like `cat` included
+  (verified on Windows and Linux).
+- A code block in the chat no longer loses its "Copied" mark when the chat updates.
 - Agents can't read Claude Code's sign-in (`~/.claude/.credentials.json`) or Codex's (`~/.codex/auth.json`).
 
 ## [0.40.0]
