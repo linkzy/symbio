@@ -5,6 +5,8 @@ versions follow [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+## [0.39.0]
+
 - **Light by default.** New projects start light: core says in a few lines what it understood and what it would do,
   and you pick how to start, above its chat box: **go ahead**, **brainstorm** (talk it through first), a **briefing**
   (the questions together; your answers become a spec) or **grilling** (rounds of questions until nothing is open). Or
