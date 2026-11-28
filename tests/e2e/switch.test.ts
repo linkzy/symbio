@@ -5,9 +5,10 @@ import assert from "node:assert/strict";
 import { after, before, test } from "node:test";
 import { closeBrowser, history, idle, MODEL, openPage, projectWithCore, RUNTIME, startSymbio, until, type Symbio, openProjectSettings } from "./harness.js";
 
-const OTHER = RUNTIME === "copilot" ? "opencode" : "copilot";
-const OTHER_MODEL = `${OTHER === "copilot" ? "copilot" : "fake"}/scripted`;
-const LABEL = { opencode: "OpenCode", copilot: "GitHub Copilot CLI" } as const;
+// OpenCode moves to Copilot; Copilot and Claude Code move to OpenCode.
+const OTHER = RUNTIME === "opencode" ? "copilot" : "opencode";
+const OTHER_MODEL = `${OTHER === "opencode" ? "fake" : OTHER}/scripted`;
+const LABEL = { opencode: "OpenCode", copilot: "GitHub Copilot CLI", claude: "Claude Code" } as const;
 
 let symbio: Symbio;
 before(async () => {

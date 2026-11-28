@@ -44,9 +44,9 @@ In this order: first what lets a team run unattended (done: being told when it n
 you, spending limits and scheduled work), then the pieces that open up small issues for anyone (done: settings in
 groups and the whole interface translatable, with a language per issue), then reaching more people (done: installing with one line, a clear first run, notifications worth reading, Linux and macOS, light by default), then more agent CLIs, then features.
 
-1. **Claude Code as an agent runtime.** ([#74](https://github.com/linkzy/symbio/issues/74)) The most used agent CLI, through
-   the Claude Agent SDK, behind `AgentRuntime` like GitHub Copilot CLI: people who pay for Claude can use Symbio without
-   switching tools. Codex and Gemini CLI follow the same way.
+1. ✅ **Claude Code as an agent runtime.** ([#74](https://github.com/linkzy/symbio/issues/74)) Done, next release: through
+   the Claude Agent SDK, behind `AgentRuntime` like GitHub Copilot CLI, so people who pay for Claude can use Symbio without
+   switching tools. Codex and Gemini CLI can follow the same way.
 2. **Which skills were used.** ([#63](https://github.com/linkzy/symbio/issues/63)) Loading a skill shows as a step in
    the chat, and each agent's skills chip says which it used, so you can see whether skills pay off.
 3. **Task priorities.** ([#4](https://github.com/linkzy/symbio/issues/4)) A priority on each task in the plan (e.g. urgent, high, normal, low), shown
@@ -94,13 +94,9 @@ German (#70), three languages at a time (more once these are in). All [good firs
 Collected, not sorted or promised yet.
 
 - **Images as before and after** in a task's changes, side by side, instead of a text diff.
-- **Claude Code and Codex (other agent CLIs).** Run teams on the agent tools people already use and
-  pay for, not only OpenCode, and switch between them (e.g. from the OpenCode menu at the top).
-  The first question from almost everyone who has seen Symbio running: "can I use it with my Codex
-  or Claude Code?"; most people won't install another agent runtime. Big: Symbio is built on
-  OpenCode's HTTP API (sessions, tools, permissions, events), so each runtime needs an adapter.
-  The runtime-neutral layer (`AgentRuntime`) came with GitHub Copilot CLI support (0.15.0), so the
-  work is an adapter per runtime, and #59 (using an install already on the computer).
+- **Codex and Gemini CLI (more agent CLIs).** Run teams on the agent tools people already use and
+  pay for. Claude Code came first (#74); each is an adapter behind `AgentRuntime` (the Claude Agent
+  SDK's shape is closest to Codex's SDK), and #59 (using an install already on the computer).
 - **A generic connection** *(when a specific type isn't enough)*. Named secret values that Symbio
   hands to a command it runs as environment variables (e.g. `FTP_PASSWORD` for a project's deploy
   script, or any CLI), with the output scrubbed and *Ask me* by default. Weaker than the other

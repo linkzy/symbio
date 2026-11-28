@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from "react";
-import { Bot, Check, Download, ExternalLink, Loader2, LogIn, SquareTerminal, Trash2 } from "lucide-react";
+import { Bot, Check, Download, ExternalLink, Loader2, LogIn, Sparkles, SquareTerminal, Trash2 } from "lucide-react";
 import { api, subscribe, type RuntimeKind, type RuntimeView } from "./api";
 import { useI18n } from "./i18n";
 
@@ -40,11 +40,15 @@ export function useRuntimes(): { runtimes: RuntimeView[] | null; error: string |
 const ICONS: Record<RuntimeKind, React.ReactNode> = {
   opencode: <Bot size={16} />,
   copilot: <SquareTerminal size={16} />,
+  claude: <Sparkles size={16} />,
 };
+
+/** The runtimes this interface describes in its own language (the server's text is English). */
+const KNOWN: RuntimeKind[] = ["opencode", "copilot", "claude"];
 
 export const size = (mb: number) => (mb >= 1000 ? `${(mb / 1000).toFixed(1)} GB` : `${mb} MB`);
 
-/** One runtime: what it is, installing or removing it, and (GitHub Copilot) signing in. */
+/** One runtime: what it is, installing or removing it, and (GitHub Copilot, Claude Code) signing in. */
 export function RuntimeCard({ view, onChange }: { view: RuntimeView; onChange: () => void }) {
   const { t } = useI18n();
   const [busy, setBusy] = useState(false);
@@ -100,9 +104,9 @@ export function RuntimeCard({ view, onChange }: { view: RuntimeView; onChange: (
         )}
       </div>
       {/* The server's text is English: the runtimes Symbio knows are described here, in the interface's language. */}
-      <p className="runtime-card-desc">{view.kind === "opencode" || view.kind === "copilot" ? t(`agents.runtimes.desc.${view.kind}`) : view.description}</p>
+      <p className="runtime-card-desc">{KNOWN.includes(view.kind) ? t(`agents.runtimes.desc.${view.kind}`) : view.description}</p>
       <p className="runtime-card-desc subtle">
-        {t("agents.runtimes.needs", { needs: view.kind === "opencode" || view.kind === "copilot" ? t(`agents.runtimes.needs.${view.kind}`) : view.needs })}
+        {t("agents.runtimes.needs", { needs: KNOWN.includes(view.kind) ? t(`agents.runtimes.needs.${view.kind}`) : view.needs })}
       </p>
       {view.computer && <ComputerCopy view={view} onChange={onChange} />}
       {view.installing && (
@@ -112,6 +116,7 @@ export function RuntimeCard({ view, onChange }: { view: RuntimeView; onChange: (
         </div>
       )}
       {view.installed && view.kind === "copilot" && <CopilotSignIn view={view} onChange={onChange} />}
+      {view.installed && view.kind === "claude" && <ClaudeSignIn view={view} onChange={onChange} />}
       {(error || view.installError) && <div className="error">{error ?? t("agents.runtimes.installError", { error: view.installError ?? "" })}</div>}
     </div>
   );
@@ -233,6 +238,98 @@ export function CopilotSignIn({ view, onChange }: { view: RuntimeView; onChange:
               <Loader2 size={13} className="spin" /> {t("agents.runtimes.waitingApproval")}
             </span>
           </div>
+        </div>
+      )}
+      {(error || view.signInError) && <div className="error">{error ?? view.signInError}</div>}
+    </div>
+  );
+}
+
+/**
+ * Who Claude Code is signed in as (a Claude account, an API key or a cloud provider it's set up
+ * with), and signing in to a Claude account: Claude Code gives a page to open; the sign-in finishes
+ * there, or the page shows a code to paste here.
+ */
+export function ClaudeSignIn({ view, onChange }: { view: RuntimeView; onChange: () => void }) {
+  const { t } = useI18n();
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  const [code, setCode] = useState("");
+  // While the human signs in on the page, watch for it to complete.
+  useEffect(() => {
+    if (!view.signInPage) return;
+    const timer = setInterval(onChange, 2000);
+    return () => clearInterval(timer);
+  }, [view.signInPage]); // eslint-disable-line react-hooks/exhaustive-deps
+
+  const run = async (action: () => Promise<RuntimeView>) => {
+    setBusy(true);
+    setError(null);
+    try {
+      await action();
+    } catch (e) {
+      setError((e as Error).message);
+    } finally {
+      setBusy(false);
+      onChange();
+    }
+  };
+
+  const running = view.state === "running";
+  return (
+    <div className="copilot-sign-in">
+      <div className="row" style={{ gap: 10 }}>
+        <div className="grow small">
+          {!running ? (
+            <span className="subtle">{t("agents.runtimes.startsWhenUsed")}</span>
+          ) : view.login ? (
+            <span className="copilot-login">
+              <span className="dot busy" /> {t("agents.runtimes.claude.using", { login: view.login })}
+            </span>
+          ) : (
+            <span>{t("agents.runtimes.claude.notSignedIn")}</span>
+          )}
+        </div>
+        {!running ? (
+          <button className="btn sm" onClick={() => run(api.checkClaude)} disabled={busy}>
+            {busy ? t("agents.runtimes.starting") : t("agents.runtimes.checkSignIn")}
+          </button>
+        ) : !view.login && !view.signInPage ? (
+          <button className="btn sm primary" onClick={() => run(api.claudeSignIn)} disabled={busy}>
+            <LogIn size={13} />
+            {busy ? t("agents.runtimes.starting") : t("agents.runtimes.claude.signIn")}
+          </button>
+        ) : null}
+      </div>
+      {running && !view.login && !view.signInPage && <p className="runtime-card-desc subtle">{t("agents.runtimes.claude.other")}</p>}
+      {view.signInPage && (
+        <div className="sign-in-code">
+          <div className="small">{t("agents.runtimes.claude.openPage")}</div>
+          <div className="row" style={{ gap: 8, flexWrap: "wrap" }}>
+            <a className="btn sm primary" href={view.signInPage} target="_blank" rel="noreferrer">
+              <ExternalLink size={13} />
+              {t("agents.runtimes.claude.openClaude")}
+            </a>
+            <button className="btn sm ghost" onClick={() => run(api.cancelClaudeSignIn)} disabled={busy}>
+              {t("common.cancel")}
+            </button>
+            <span className="subtle small row" style={{ gap: 6 }}>
+              <Loader2 size={13} className="spin" /> {t("agents.runtimes.claude.waiting")}
+            </span>
+          </div>
+          <form
+            className="row"
+            style={{ gap: 8, marginTop: 8 }}
+            onSubmit={(e) => {
+              e.preventDefault();
+              if (code.trim()) void run(() => api.claudeSignInCode(code)).then(() => setCode(""));
+            }}
+          >
+            <input className="grow" value={code} onChange={(e) => setCode(e.target.value)} placeholder={t("agents.runtimes.claude.codePlaceholder")} aria-label={t("agents.runtimes.claude.codePlaceholder")} />
+            <button className="btn sm" type="submit" disabled={busy || !code.trim()}>
+              {t("agents.runtimes.claude.sendCode")}
+            </button>
+          </form>
         </div>
       )}
       {(error || view.signInError) && <div className="error">{error ?? view.signInError}</div>}

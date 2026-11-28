@@ -61,8 +61,10 @@ function looseArgs(text: string): Record<string, unknown> {
   return out;
 }
 
-function toolLabel(tool: string, i: Record<string, unknown>): StepLabel {
+function toolLabel(name: string, i: Record<string, unknown>): StepLabel {
   const task = s(i.task_id).toUpperCase();
+  // Claude Code's tools are capitalized (Bash, Read, Edit…); Symbio's and the other runtimes' aren't.
+  const tool = /^[A-Z]/.test(name) ? name.toLowerCase() : name;
   switch (tool) {
     // The team
     case "send_message":
@@ -173,19 +175,20 @@ function toolLabel(tool: string, i: Record<string, unknown>): StepLabel {
       const method = s(i.method).toUpperCase() || "GET";
       return { label: `${tool === "github_api" ? "GitHub" : "Azure DevOps"}: ${method === "GET" ? t("steps.lookedUp") : t("steps.changed")} ${firstLine(i.path, 60)}`, weight: method === "GET" ? 1 : 3 };
     }
-    // The runtimes' own tools (OpenCode's, and GitHub Copilot CLI's: view, create, str_replace…)
+    // The runtimes' own tools (OpenCode's, GitHub Copilot CLI's: view, create, str_replace…, and Claude Code's)
     case "read":
     case "view":
-      return { label: t("steps.read", { file: fileName(i.path ?? i.filePath) }), weight: 1 };
+      return { label: t("steps.read", { file: fileName(i.path ?? i.filePath ?? i.file_path) }), weight: 1 };
     case "write":
     case "create":
-      return { label: t("steps.wrote", { file: fileName(i.path ?? i.filePath) }), weight: 3 };
+      return { label: t("steps.wrote", { file: fileName(i.path ?? i.filePath ?? i.file_path) }), weight: 3 };
     case "edit":
     case "multiedit":
+    case "notebookedit":
     case "patch":
     case "str_replace":
     case "apply_patch":
-      return { label: t("steps.edited", { file: fileName(i.path ?? i.filePath ?? patchedFile(i)) || t("steps.files") }), weight: 3 };
+      return { label: t("steps.edited", { file: fileName(i.path ?? i.filePath ?? i.file_path ?? i.notebook_path ?? patchedFile(i)) || t("steps.files") }), weight: 3 };
     case "grep":
     case "search": {
       // Runtimes name the searched text differently (and a running step may have none yet).
@@ -205,6 +208,7 @@ function toolLabel(tool: string, i: Record<string, unknown>): StepLabel {
     case "todoread":
       return { label: t("steps.updatedTodo"), weight: 1 };
     case "task":
+    case "agent":
       return { label: t("steps.askedSubagent"), detail: firstLine(i.description ?? i.prompt), weight: 2 };
     case "question":
       return { label: t("steps.askedYouQuestion"), detail: firstLine(i.question), weight: 3 };

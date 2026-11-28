@@ -153,6 +153,17 @@ test("agents can't change what decides which programs Symbio runs (its settings,
   assert.equal(effect("edit", `${home}\\runtimes\\opencode\\node_modules\\opencode-ai\\bin\\opencode`), "deny");
   assert.equal(effect("shell", "echo x > ~/.symbio/runtimes/opencode/bin/opencode"), "deny");
   assert.equal(effect("edit", `${home}\\bin\\cloudflared.exe`), "deny");
+  // Claude Code's sessions (their folders and models) and the skills it reaches through its plugin.
+  assert.equal(effect("edit", `${home}\\claude\\sessions.json`), "deny");
+  assert.equal(effect("shell", `Set-Content ${home}\\claude\\sessions.json '{}'`), "deny");
+  assert.equal(effect("edit", `${home}\\claude\\plugin\\skills\\review\\SKILL.md`), "deny");
+  assert.notEqual(effect("shell", `python ${home}\\claude\\plugin\\skills\\pdf\\scripts\\fill.py form.pdf`), "deny");
+  assert.equal(effect("shell", `mkdir ${home}\\claude\\plugin\\hooks`), "deny");
+  // Claude Code's settings run their hooks outside these rules: the project's and the human's.
+  assert.equal(effect("edit", String.raw`C:\proj\.claude\settings.json`), "deny");
+  assert.equal(effect("edit", "/home/me/.claude/settings.local.json"), "deny");
+  assert.equal(effect("shell", `echo {} > .claude/settings.local.json`), "deny");
+  assert.notEqual(effect("edit", String.raw`C:\proj\.claude\agents\reviewer.md`), "deny");
   // The Node.js and Symbio package the installer put there: Symbio runs from them.
   assert.equal(effect("edit", `${home}\\node\\node.exe`), "deny");
   assert.equal(effect("edit", `${home}\\app\\node_modules\\symbio\\dist\\server\\index.js`), "deny");

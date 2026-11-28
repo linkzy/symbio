@@ -1,6 +1,6 @@
 # Architecture
 
-Symbio is a local web app that runs a team of AI agents (on OpenCode or GitHub Copilot CLI) on a project. You scope the work
+Symbio is a local web app that runs a team of AI agents (on OpenCode, GitHub Copilot CLI or Claude Code) on a project. You scope the work
 with a lead agent (**core**), it plans and splits the work across helper agents only when that
 helps, and you watch and steer everything from the browser.
 
@@ -30,11 +30,13 @@ Browser UI (React)  ⇄  Symbio server (Node, Hono)  ⇄  opencode serve (OpenCo
                     git worktrees, SSH, GitHub/Azure DevOps APIs
 ```
 
-- **Agents run on OpenCode or GitHub Copilot CLI,** chosen per project (`Project.runtime`; each agent
-  keeps the runtime it was created on, `Agent.runtime`). The team logic talks to both through one
-  interface, `AgentRuntime` (`runtime/types.ts`), and the chat reads one event and history
+- **Agents run on OpenCode, GitHub Copilot CLI or Claude Code,** chosen per project (`Project.runtime`;
+  each agent keeps the runtime it was created on, `Agent.runtime`). The team logic talks to them through
+  one interface, `AgentRuntime` (`runtime/types.ts`), and the chat reads one event and history
   vocabulary. Copilot runs through the Copilot SDK in Symbio's own Copilot folder
-  (`~/.symbio/copilot`); see [copilot-api.md](copilot-api.md). **Each runtime starts when something
+  (`~/.symbio/copilot`); see [copilot-api.md](copilot-api.md). Claude Code runs through the Claude
+  Agent SDK, a process per open session, with the human's own Claude Code setup (`~/.claude`) and
+  what Symbio keeps of its sessions in `~/.symbio/claude`; see [claude-api.md](claude-api.md). **Each runtime starts when something
   needs it** (an agent to wake, a project's page, New project's models, Settings), and at launch only
   if agents left active run on it. The rest of this page describes OpenCode, the default.
 - **Symbio ships no runtime** (`runtime/install.ts`). The human installs the ones they use (the
@@ -133,6 +135,7 @@ Browser UI (React)  ⇄  Symbio server (Node, Hono)  ⇄  opencode serve (OpenCo
 | `runtime/types.ts` | `AgentRuntime`: what Symbio needs from an agent runtime (sessions, prompts, interrupts, models, instructions, permissions, questions, history, usage, changes, background shells) and the event vocabulary the team logic and the chat use. The team and the API call runtimes only through it |
 | `opencode/runtime.ts` | The OpenCode runtime: starts, supervises and restarts `opencode serve`, measures its memory, and implements `AgentRuntime` over its API |
 | `opencode/client.ts` | Typed wrapper over the OpenCode HTTP API |
+| `claude/runtime.ts` | The Claude Code runtime: `AgentRuntime` over the Claude Agent SDK, a Claude Code process per open session (closed when idle, resumed when needed), Symbio's rules in a hook before every tool, notes added without a turn, Symbio's skills as a plugin, and Claude Code's messages and stored conversation translated into Symbio's vocabulary (see [claude-api.md](claude-api.md)) |
 | `copilot/runtime.ts` | The GitHub Copilot CLI runtime: `AgentRuntime` over the Copilot SDK, with Symbio's rules applied to each permission request, notes carried with the next prompt, and Copilot's events and stored conversation translated into Symbio's vocabulary (see [copilot-api.md](copilot-api.md)) |
 
 The UI (`web/src/`) is React + Vite with Motion for animation and lucide icons. `api.ts` is its

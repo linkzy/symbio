@@ -81,6 +81,18 @@ for OpenCode. Model providers set up for the Copilot CLI with your own key (`pro
 Copilot folder) are read where they are and handed to Copilot's process; Symbio doesn't copy them,
 and only model names reach the browser.
 
+## Claude Code
+
+Projects can also run their agents on Claude Code. Symbio starts it through the Claude Agent SDK
+over stdio (no network port), one process per agent session in use, with the human's own Claude
+Code setup: its login or API key or cloud provider settings stay where Claude Code keeps them
+(`~/.claude`, the OS credential store, the environment); Symbio reads only who it's signed in as
+("Microsoft Foundry", an email) and copies nothing. Signing in from Settings runs Claude Code's own
+`claude auth login` and shows its page as a link. Symbio applies its rules in a hook Claude Code runs
+before **every** tool (commands, edits and reads, also the ones Claude Code wouldn't ask about), with
+the same rules as for OpenCode; if the hook fails or times out the tool is blocked, not let through. Agents' sessions are limited to the skills Symbio gives them. What
+Symbio keeps of the sessions (folders, models) is in `~/.symbio/claude`, which agents can't change.
+
 ## What agents can't do
 
 Every agent session gets permission rules from `src/server/guard.ts`:
@@ -89,7 +101,7 @@ Every agent session gets permission rules from `src/server/guard.ts`:
 |---|---|
 | **Deny** killing processes by name or PID (`taskkill`, `Stop-Process`, `kill`, `pkill`, `killall`, `wmic … process`…) | Your terminals, editors and Symbio itself run the same executables. An agent once ran `taskkill /F /IM node.exe /T` and closed all of them. Agents stop what they started with `stop_process`; core can stop a program any agent started with `stop_program`, and you from the machine view in the top bar. Those stop by process id, and only processes Symbio recognizes as agents' programs (under a runtime's shells, or seen there before), never the rest of the machine. |
 | **Deny** reading or editing `~/.ssh`, Symbio's secret store, the UI key, the approvals store, Symbio's backups and OpenCode's provider logins (`auth.json`), and shell commands that mention them or private key files | Servers, GitHub and Azure DevOps are reached through Symbio's connection tools instead |
-| **Deny** editing what decides which programs Symbio runs: its settings and state (`runtime-settings.json`, `config.json`, `connections.json`, `machine.json`, `updates.json`, `notifications.json` (where notifications go), `opencode.pid`, and each project's `.symbio/project.json`, which holds its checks), the runtimes it installed (`runtimes/`), the downloaded `cloudflared` (`bin/`), its own Copilot folder, the skill library (`skills/`: instructions other agents follow; a skill's scripts may still run), and OpenCode shims anywhere (`opencode.cmd`, `.ps1`, `.bat`, `.exe`); shell commands that mention them are refused too. Reading them is allowed | Otherwise an agent could turn on "OpenCode from the PATH", put its own `opencode.cmd` there, and Symbio would run it as the runtime, outside these rules, with the runtime's server password. Shell commands are matched on their text, so for shell writes this is best effort, as for the secrets |
+| **Deny** editing what decides which programs Symbio runs: its settings and state (`runtime-settings.json`, `config.json`, `connections.json`, `machine.json`, `updates.json`, `notifications.json` (where notifications go), `opencode.pid`, and each project's `.symbio/project.json`, which holds its checks), the runtimes it installed (`runtimes/`), the downloaded `cloudflared` (`bin/`), its own Copilot and Claude Code folders, the skill library (`skills/`: instructions other agents follow; a skill's scripts may still run), OpenCode shims anywhere (`opencode.cmd`, `.ps1`, `.bat`, `.exe`), and Claude Code's settings (`.claude/settings.json`, `settings.local.json`: Claude Code runs the hooks they list itself); shell commands that mention them are refused too. Reading them is allowed | Otherwise an agent could turn on "OpenCode from the PATH", put its own `opencode.cmd` there, and Symbio would run it as the runtime, outside these rules, with the runtime's server password. Shell commands are matched on their text, so for shell writes this is best effort, as for the secrets |
 | **Ask** before installing software (`winget`, `choco`, `npm -g`, `pip install`…) and "download and run" commands (`… \| sh`, `… \| bash -s`, `… \| sudo bash`, `… \| iex`) | You approve installs from the *Needs you* inbox. A project can let its team install packages without asking (Project settings → *Install software without asking*): only the package managers' installs stop asking; running downloaded scripts, system installers (`msiexec`) and `| sudo` still ask, and every deny stays |
 | **Refuse** reading image files (png, jpg, gif, webp, bmp) and PDFs with the read tool; Symbio answers with a pointer to `view_image` or `read_document` | The read tool puts the whole file in the conversation, re-sent every turn; a few large ones made one too big to send |
 
@@ -178,12 +190,12 @@ project the connections it needs.
   Symbio's update endpoint (see *Update checks* below). Its answer is only a version number,
   checked before it's used. Applying an update
   restarts Symbio, so it's never possible through remote access.
-- **Agent runtimes** (OpenCode, the Copilot SDK) also come from the npm registry, by npm, at the
+- **Agent runtimes** (OpenCode, the Copilot SDK, the Claude Agent SDK) also come from the npm registry, by npm, at the
   exact versions Symbio is tested with, into `~/.symbio/runtimes`, when the human asks for one in
   Settings (or at startup, for one existing projects use). By default Symbio never runs one from the
   PATH, so another copy on the computer doesn't change what runs. In Settings → Agent runtimes the
   human can explicitly opt in to using an OpenCode already on PATH (there, or on the first run);
-  that version may be unverified, and the Copilot SDK can't be swapped this way. To show a copy's
+  that version may be unverified, and the Copilot and Claude Agent SDKs can't be swapped this way. To show a copy's
   version, Symbio runs `<command> --version` on what it finds on the PATH (once per file). Agents can't turn that option on (the guard above),
   only absolute folders on the PATH are searched, and the first `opencode` found there is what runs,
   so keep the PATH free of folders others can write to. An npm shim (`opencode.cmd`) is started
@@ -265,7 +277,7 @@ else. Symbio treats them that way:
   its project's settings, a helper the ones core or you gave it. Skills in other tools' folders on
   this computer (`~/.agents/skills`, `~/.claude/skills`, `~/.copilot/skills`) and the runtimes' own
   built-in skills are turned off for agents (OpenCode: permission rules on its skill tool; Copilot:
-  the session's turned-off skills, verified live). They're listed in Settings → Skills so you can
+  the session's turned-off skills; Claude Code: the session's list of skills; verified live). They're listed in Settings → Skills so you can
   read one and add a copy.
 - **You read before you add.** Adding a skill from another folder shows its `SKILL.md` first. The
   library keeps a **copy** (`~/.symbio/skills`): it doesn't change when the original does, so an

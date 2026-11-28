@@ -86,7 +86,7 @@ itself. Whoever gets in controls your agents, so keep the link and code to yours
 ## Your first project
 
 1. **Get started.** The first time, the Projects page walks you through it, step by step: what
-   your agents run on (an agent runtime: OpenCode or GitHub Copilot CLI), installed for Symbio (a
+   your agents run on (an agent runtime: OpenCode, GitHub Copilot CLI or Claude Code), installed for Symbio (a
    separate copy in its own folder, which doesn't touch one already on your computer) or, for
    OpenCode, the one already on your computer; then its models; then git, which is optional (the
    page can install it on Windows); then your first project. Later, all of it is in **Settings →

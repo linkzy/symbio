@@ -2,11 +2,11 @@ import { useEffect, useState } from "react";
 import { Check, Download, ExternalLink, Loader2, Plus } from "lucide-react";
 import { api, type RuntimeView } from "./api";
 import { useI18n } from "./i18n";
-import { CopilotSignIn, size } from "./Runtimes";
+import { ClaudeSignIn, CopilotSignIn, size } from "./Runtimes";
 
 /**
  * Whether the runtimes installed can run agents yet: OpenCode needs models (its free ones count),
- * GitHub Copilot a signed-in account. null while it isn't known.
+ * GitHub Copilot and Claude Code a signed-in account. null while it isn't known.
  */
 export function useReadiness(runtimes: RuntimeView[] | null): { ready: boolean | null; models: Record<string, number | null> } {
   const installed = runtimes?.filter((r) => r.installed) ?? [];
@@ -52,7 +52,7 @@ export function FirstRun({ runtimes, reload, onNewProject }: { runtimes: Runtime
     void api.setup().then(setSetup).catch(() => {});
   }, []);
 
-  // Copilot, once installed, says whether it's signed in only while running: check it right away.
+  // Copilot and Claude Code, once installed, say whether they're signed in only while running: check right away.
   const copilot = installed.find((r) => r.kind === "copilot");
   const [checked, setChecked] = useState(false);
   useEffect(() => {
@@ -60,6 +60,13 @@ export function FirstRun({ runtimes, reload, onNewProject }: { runtimes: Runtime
     setChecked(true);
     void api.checkCopilot().catch(() => {}).finally(reload);
   }, [copilot, checked]); // eslint-disable-line react-hooks/exhaustive-deps
+  const claude = installed.find((r) => r.kind === "claude");
+  const [claudeChecked, setClaudeChecked] = useState(false);
+  useEffect(() => {
+    if (!claude || claudeChecked || claude.state === "running") return;
+    setClaudeChecked(true);
+    void api.checkClaude().catch(() => {}).finally(reload);
+  }, [claude, claudeChecked]); // eslint-disable-line react-hooks/exhaustive-deps
 
   async function installGit() {
     setGitBusy(true);
@@ -127,6 +134,11 @@ export function FirstRun({ runtimes, reload, onNewProject }: { runtimes: Runtime
                 <div key={r.kind} className="small stack" style={{ gap: 6 }}>
                   {!r.login && <span>{t("firstRun.models.copilot")}</span>}
                   <CopilotSignIn view={r} onChange={reload} />
+                </div>
+              ) : r.kind === "claude" ? (
+                <div key={r.kind} className="small stack" style={{ gap: 6 }}>
+                  {!r.login && <span>{t("firstRun.models.claude")}</span>}
+                  <ClaudeSignIn view={r} onChange={reload} />
                 </div>
               ) : null,
             )}
@@ -198,7 +210,7 @@ function RuntimeChoice({ view, onChange }: { view: RuntimeView; onChange: () => 
   }
   const copy = view.computer;
   const version = copy?.version ? ` ${copy.version}` : "";
-  const known = view.kind === "opencode" || view.kind === "copilot";
+  const known = view.kind === "opencode" || view.kind === "copilot" || view.kind === "claude";
   return (
     <div className="runtime-card" data-runtime={view.kind}>
       <div className="list-title">{view.label}</div>

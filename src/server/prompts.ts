@@ -27,9 +27,17 @@ const KEEP_CONVERSATION_SMALL = `- Keep your conversation small: whatever you re
  * Where Symbio's tools are, in the runtime's own terms. OpenCode's code mode posts "tool catalog
  * changed" notices that list only its own tools and say the catalog is complete; Symbio's tools
  * still work (seen live: a coordinator kept using them after such a notice, another gave up without
- * trying). GitHub Copilot CLI lists them as "symbio-<name>" (docs/copilot-api.md).
+ * trying). GitHub Copilot CLI lists them as "symbio-<name>" (docs/copilot-api.md); Claude Code as
+ * "mcp__symbio__<name>", and may keep them out of its list until its ToolSearch loads them
+ * (verified, docs/claude-api.md).
  */
 function findingTools(runtime: RuntimeKind): string {
+  if (runtime === "claude") {
+    return `These tools come from the "symbio" tool server; in your tool list they are named
+\`mcp__symbio__<name>\` (\`mcp__symbio__send_message\`, \`mcp__symbio__update_task\`…). If one
+isn't in your list yet, load it with ToolSearch (\`select:mcp__symbio__send_message\`). Never
+conclude they are gone without calling one; if a call really fails, tell the human what the error said.`;
+  }
   if (runtime === "copilot") {
     return `These tools come from the "symbio" tool server; in your tool list they are named
 \`symbio-<name>\` (\`symbio-send_message\`, \`symbio-update_task\`…). Never conclude they

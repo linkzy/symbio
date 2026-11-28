@@ -27,7 +27,7 @@ node bin/symbio.js run     # foreground, http://127.0.0.1:4310
 | `npm run build` | Production build: Vite for the UI, `tsc` for the server |
 | `npm start` | Same as `sym`: starts the built app in the background and opens the browser (`node bin/symbio.js run` runs it in the foreground) |
 | `npm test` | Unit tests (`node:test` via tsx, `tests/*.test.ts`) |
-| `npm run test:contract` | The runtimes' APIs as Symbio uses them: a real `opencode serve`, and the real GitHub Copilot CLI when signed in (`tests/contract/`) |
+| `npm run test:contract` | The runtimes' APIs as Symbio uses them: a real `opencode serve`, and the real GitHub Copilot CLI and Claude Code when signed in (`tests/contract/`) |
 | `npm run test:e2e` | The whole app (run `npm run build` first: it tests the built app), driven in Edge/Chrome, once per runtime (both at once, several files in parallel): against a stand-in OpenCode and a stand-in Copilot (`tests/e2e/`, `scripts/e2e.mjs`) |
 | `npm run typecheck` | Type-checks the server and the UI |
 | `npm run i18n:check` | Lists the interface texts each language lacks (shown in English until translated) and texts whose `{placeholders}` differ from English's; `-- --strict` fails on them |
@@ -71,12 +71,13 @@ docs/                  This documentation
 
 - **Verify runtime behavior live.** Much of the OpenCode v2 API and of the Copilot SDK is new or
   experimental. Before relying on an endpoint, call or event, try it (`/api/debug/opencode/...`
-  helps; for Copilot, a throwaway `scripts/_*.ts` with the SDK) and record what you found in
-  [opencode-api.md](opencode-api.md) or [copilot-api.md](copilot-api.md).
-- **Keep both runtimes working.** Agents run on OpenCode or GitHub Copilot CLI. The team logic, the
-  API and the UI use `AgentRuntime` (`src/server/runtime/types.ts`), never one runtime's API; each
-  runtime translates into Symbio's event and history vocabulary. Every end-to-end test runs on both
-  runtimes and must pass on both. Something a runtime can't do yet is skipped there explicitly in
+  helps; for Copilot and Claude Code, a throwaway `scripts/_*.ts` with the SDK) and record what you
+  found in [opencode-api.md](opencode-api.md), [copilot-api.md](copilot-api.md) or
+  [claude-api.md](claude-api.md).
+- **Keep every runtime working.** Agents run on OpenCode, GitHub Copilot CLI or Claude Code. The team
+  logic, the API and the UI use `AgentRuntime` (`src/server/runtime/types.ts`), never one runtime's
+  API; each runtime translates into Symbio's event and history vocabulary. Every end-to-end test runs
+  on each runtime and must pass on each. Something a runtime can't do yet is skipped there explicitly in
   the test, with the reason, and noted in that runtime's API page.
 - **Stay domain-neutral.** Nothing in Symbio, including the agent briefs in `prompts.ts`, should
   assume the project is software. Use "shared asset", "helper", "work", not "database", "backend",
@@ -147,7 +148,10 @@ browser's. To add a language:
   that doesn't exist (they fail before reaching a provider, so nothing is billed). That part needs a
   GitHub login with Copilot: yours (`copilot login`, reused, not copied), or `COPILOT_GITHUB_TOKEN`
   (a fine-grained token with the Copilot Requests permission; CI's secret of that name). Without one
-  it's skipped.
+  it's skipped. And it drives the real Claude Code with your Claude Code setup (a Claude login, an
+  API key or a cloud provider; skipped without one): the sign-in, models and a turn on a model that
+  doesn't exist cost nothing; `SYMBIO_CLAUDE_CONTRACT_TURNS=1` adds a session with real turns on the
+  smallest model (a few cents) that checks tools, rules, notes, instructions and resuming.
 - A Symbio started with a temporary `SYMBIO_HOME` still uses your own OpenCode data (sessions,
   sign-ins) unless you also set the `XDG_*` folders (see [opencode-api.md](opencode-api.md)).
 - For UI changes, add or extend an end-to-end test (below), and look at the result. `scripts/screenshot.mjs` captures screens with your installed
@@ -203,8 +207,13 @@ tests):
   (`SYMBIO_COPILOT_SDK`), with the same calls, permission and question callbacks, and events (as
   verified in [copilot-api.md](copilot-api.md)). It calls Symbio's tools through Symbio's real MCP
   server, and asks Symbio's rules before every tool call, as Copilot does.
+- **Claude Code:** against `tests/e2e/fake-claude.mjs`, loaded in place of the Claude Agent SDK
+  (`SYMBIO_CLAUDE_SDK`), with the same `query()` messages, `PreToolUse` hook and `canUseTool` calls
+  (as verified in [claude-api.md](claude-api.md)); it keeps its conversations in the test's
+  `SYMBIO_HOME`. Run as a program it stands in for `claude auth login` (`SYMBIO_CLAUDE_CLI`;
+  `SYMBIO_FAKE_CLAUDE_SIGNED_OUT=1` starts it signed out).
 
-Both have the same scripted "model". The tests drive Symbio through its API and a real browser
+They have the same scripted "model". The tests drive Symbio through its API and a real browser
 (Edge, or `BROWSER_CHANNEL=chrome`). Projects are created on the run's runtime with its models
 (`MODEL`, `MODEL_2` in the harness). `startSymbio` gives the runtimes through the environment, as if
 installed; `install.test.ts` starts with none (`SYMBIO_NO_DEV_RUNTIMES`) and installs them with
@@ -228,7 +237,7 @@ helper's name), so a task given to a helper can carry the helper's own lines:
 | `skills` | Says the skills the agent's session has, as the runtime filters them |
 | `coauthor` | Says whether the session may add AI co-author lines to commits |
 
-A session on the model `UNAVAILABLE_MODEL` (`fake/unavailable`, `copilot/unavailable`) fails every
+A session on the model `UNAVAILABLE_MODEL` (`fake/unavailable`, `copilot/unavailable`, `claude/unavailable`) fails every
 turn at once. `tests/e2e/harness.ts` has the helpers (`startSymbio`, `projectWithCore`, `idle`,
 `history`, `openPage` for a desktop or phone page, `ownClipboard`). `projectWithCore` creates projects
 that ask and wait (`autonomy: "ask"`) unless a test passes `autonomy: "decide"`. When a runtime changes how a turn looks, record it
@@ -236,12 +245,12 @@ again with a real model and update its stand-in to match.
 
 ### Running them fast, and keeping them steady
 
-Each file starts its own Symbio, ports and folders, so files run several at a time: both runtimes at
+Each file starts its own Symbio, ports and folders, so files run several at a time: the runtimes at
 once, each with a few files in parallel (`--jobs N` or `SYMBIO_E2E_JOBS`; by default from the CPU
 threads and memory, at most 4 per runtime). On a 28-thread machine the whole suite takes about 1 min 45 s
 (8 min one file at a time); on a 4-thread one, one file per runtime at a time. `--serial` runs one
 runtime after the other, one file at a time, as before. Each runtime's lines are tagged
-(`[opencode]`, `[copilot]`) and the end says how long each took.
+(`[opencode]`, `[copilot]`, `[claude]`) and the end says how long each took.
 
 Running several files at once makes a slow machine slower, so tests must not depend on timing:
 

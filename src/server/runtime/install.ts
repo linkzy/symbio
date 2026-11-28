@@ -40,9 +40,9 @@ export interface RuntimePackage {
   /** Its command, to find a copy already on the computer (on the PATH) and read its version. */
   command: string;
   /**
-   * Whether Symbio can run on the computer's copy (when the human opts in). Copilot can't: Symbio
-   * drives it through the SDK, which only talks to the runtime version it was built with
-   * (docs/copilot-api.md), so a copy found is only mentioned.
+   * Whether Symbio can run on the computer's copy (when the human opts in). Copilot and Claude Code
+   * can't: Symbio drives them through their SDKs, which talk to the runtime version they come with
+   * (docs/copilot-api.md, docs/claude-api.md), so a copy found is only mentioned.
    */
   computerUsable: boolean;
 }
@@ -89,6 +89,24 @@ export const RUNTIME_PACKAGES: Record<RuntimeKind, RuntimePackage> = {
     },
     env: "SYMBIO_COPILOT_SDK",
     command: "copilot",
+    computerUsable: false,
+  },
+  claude: {
+    kind: "claude",
+    label: "Claude Code",
+    description: "Anthropic's agent runtime, through the Claude Agent SDK. Agents run on Claude models: with a Claude subscription, an Anthropic API key, or Claude on Microsoft Foundry, Amazon Bedrock or Google Vertex AI.",
+    needs: "a Claude account (sign in from Settings), or Claude Code set up with an API key or a cloud provider.",
+    npm: "@anthropic-ai/claude-agent-sdk",
+    sizeMB: 430,
+    // The SDK's module (Claude Code itself comes as an optional dependency, the platform's binary).
+    entry: (dir) => {
+      const pkg = readJson(path.join(dir, "package.json"));
+      const rel = pkg?.exports?.["."]?.default ?? pkg?.main;
+      return rel ? path.resolve(dir, rel) : null;
+    },
+    env: "SYMBIO_CLAUDE_SDK",
+    command: "claude",
+    // Like Copilot's: the SDK speaks to the Claude Code version it comes with (docs/claude-api.md).
     computerUsable: false,
   },
 };
@@ -217,7 +235,7 @@ function symbioRoot(): string | null {
   return null;
 }
 
-/** Loads a module runtime (the Copilot SDK, or a stand-in for it) from where it was located. */
+/** Loads a module runtime (the Copilot or Claude Agent SDK, or a stand-in for it) from where it was located. */
 export async function importRuntime(kind: RuntimeKind): Promise<any> {
   const found = locate(kind);
   if (!found || found.source === "path") throw new NotInstalledError(kind);

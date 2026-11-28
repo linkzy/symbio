@@ -51,7 +51,7 @@ test("a run of steps folds into one line in plain words, the raw command a click
   await message.locator(".tool-arg", { hasText: "Got T201, publishing it now." }).waitFor();
   await message.locator("> summary").click();
   // What the model sent: OpenCode calls Symbio's tools from a script (code mode), Copilot directly.
-  await message.locator("pre.tool-io", { hasText: RUNTIME === "copilot" ? '"to": "setor"' : "tools.symbio.send_message" }).waitFor();
+  await message.locator("pre.tool-io", { hasText: RUNTIME !== "opencode" ? '"to": "setor"' : "tools.symbio.send_message" }).waitFor();
   await message.locator("pre.tool-io.out", { hasText: "Delivered to setor." }).waitFor();
 });
 

@@ -5,6 +5,14 @@ versions follow [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+- **Claude Code as an agent runtime** ([#74](https://github.com/linkzy/symbio/issues/74)). Next to OpenCode and GitHub
+  Copilot CLI: install it from Settings → Agent runtimes (or the first run) and pick it for a project, or move a
+  project to it. Agents run on Claude models with your own Claude Code setup: a Claude account (sign in from Settings),
+  an Anthropic API key, or Claude on Microsoft Foundry, Amazon Bedrock or Google Vertex AI. Symbio's rules, tools,
+  skills, plan and messages work as on the other runtimes. Each agent's session is a Claude Code process while it's
+  in use, closed after ten idle minutes and resumed when needed. In preview: a message already sent can't be taken
+  back, and a task's changes come from the agent's edits.
+
 ## [0.39.0]
 
 - **Light by default.** New projects start light: core says in a few lines what it understood and what it would do,

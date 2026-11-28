@@ -8,6 +8,7 @@ import { runtimeOf, type AgentRuntime, type RuntimeKind } from "./runtime/types.
 import { computerVersion, findOnPath, hasInstalledCopy, isInstalled, knownVersion, locate, NotInstalledError, RUNTIME_PACKAGES, RuntimeInstaller, testedVersion } from "./runtime/install.js";
 import { loadRuntimeSettings, setFromComputer } from "./runtime/settings.js";
 import { CopilotRuntime } from "./copilot/runtime.js";
+import { ClaudeRuntime } from "./claude/runtime.js";
 import { validCommandPattern, type Approval } from "./remote.js";
 import type { Autonomy, CoreMode, Depth, NotifyLevel, StartChoice, ReviewBy, Store, Project, DocsLocation, HelperWorkspace, ProjectConnection } from "./store.js";
 import { existsSync, promises as fs } from "node:fs";
@@ -193,9 +194,10 @@ export function createApi(store: Store, runtime: OpencodeRuntime, team: Team, co
   };
 
   // Every agent runtime Symbio can use: whether it's installed (and installing it), for choosing one
-  // (a project's runtime), and Copilot's sign-in.
+  // (a project's runtime), and the sign-in of the runtimes that have one (Copilot, Claude Code).
   const runtimeView = (r: AgentRuntime) => {
     const copilot = r instanceof CopilotRuntime ? r : null;
+    const claude = r instanceof ClaudeRuntime ? r : null;
     const pkg = RUNTIME_PACKAGES[r.kind];
     const found = locate(r.kind);
     const install = installer.state(r.kind);
@@ -226,9 +228,11 @@ export function createApi(store: Store, runtime: OpencodeRuntime, team: Team, co
       state: r.state,
       version: r.version,
       error: r.lastError,
-      login: copilot?.login ?? null,
+      login: copilot?.login ?? claude?.login ?? null,
       signIn: copilot?.pendingSignIn ?? null,
-      signInError: copilot?.signInError ?? null,
+      // Claude Code's sign-in is a page to open (its own login), not a device code.
+      signInPage: claude?.pendingSignIn?.url ?? null,
+      signInError: copilot?.signInError ?? claude?.signInError ?? null,
     };
   };
   api.get("/runtimes", (c) => c.json([...team.runtimes.values()].map(runtimeView)));
@@ -270,15 +274,49 @@ export function createApi(store: Store, runtime: OpencodeRuntime, team: Team, co
     if (!(r instanceof CopilotRuntime)) throw new HttpError(404, "GitHub Copilot CLI isn't available in this Symbio.");
     return r;
   };
-  // Starts Copilot (it otherwise starts with the first project that uses it) and reads its sign-in.
-  api.post("/runtimes/copilot/check", async (c) => {
-    const r = copilotRuntime();
+  const claudeRuntime = () => {
+    const r = team.runtimes.get("claude");
+    if (!(r instanceof ClaudeRuntime)) throw new HttpError(404, "Claude Code isn't available in this Symbio.");
+    return r;
+  };
+  // Starts a runtime with a sign-in (it otherwise starts with the first project that uses it) and reads who it's signed in as.
+  api.post("/runtimes/:kind/check", async (c) => {
+    const kind = c.req.param("kind");
+    const r = kind === "claude" ? claudeRuntime() : kind === "copilot" ? copilotRuntime() : null;
+    if (!r) return c.json({ error: `"${kind}" has no sign-in to check.` }, 404);
     try {
-      await team.runtimeFor({ runtime: "copilot" });
+      await team.runtimeFor({ runtime: r.kind });
       await r.checkLogin();
     } catch (err) {
       return c.json({ error: (err as Error).message }, 503);
     }
+    return c.json(runtimeView(r));
+  });
+  // Signing in to a Claude account: the page to open; it completes there, or asks for the code the page shows.
+  api.post("/runtimes/claude/sign-in", async (c) => {
+    const r = claudeRuntime();
+    try {
+      await team.runtimeFor({ runtime: "claude" });
+      await r.beginSignIn();
+    } catch (err) {
+      return c.json({ error: (err as Error).message }, 400);
+    }
+    return c.json(runtimeView(r));
+  });
+  api.post("/runtimes/claude/sign-in/code", async (c) => {
+    const r = claudeRuntime();
+    const body = await c.req.json<{ code?: string }>().catch(() => ({}) as { code?: string });
+    if (typeof body.code !== "string" || !body.code.trim()) return c.json({ error: "Paste the code the sign-in page showed." }, 400);
+    try {
+      r.sendSignInCode(body.code);
+    } catch (err) {
+      return c.json({ error: (err as Error).message }, 400);
+    }
+    return c.json(runtimeView(r));
+  });
+  api.delete("/runtimes/claude/sign-in", (c) => {
+    const r = claudeRuntime();
+    r.cancelSignIn();
     return c.json(runtimeView(r));
   });
   // Signing in to GitHub with a device code: the code to enter on GitHub; it completes in the background.
@@ -367,7 +405,8 @@ export function createApi(store: Store, runtime: OpencodeRuntime, team: Team, co
 
   // A runtime's models (?runtime=copilot); the runtime is started if it isn't yet.
   api.get("/models", async (c) => {
-    const kind = c.req.query("runtime") === "copilot" ? "copilot" : "opencode";
+    const asked = c.req.query("runtime");
+    const kind: RuntimeKind = asked === "copilot" || asked === "claude" ? asked : "opencode";
     let models;
     try {
       models = await (await team.runtimeFor({ runtime: kind })).listModels();

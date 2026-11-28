@@ -3,6 +3,7 @@
 // project), installs the one the human picks (here with a stand-in for npm that "installs" the
 // stand-in runtimes), offers only installed ones for new projects, and installs again one that
 // existing projects use but that's missing. A Copilot CLI on the computer is mentioned, not used.
+// Claude Code signed out: the models step signs in to Claude.
 import assert from "node:assert/strict";
 import { chmodSync, existsSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import os from "node:os";
@@ -10,14 +11,15 @@ import path from "node:path";
 import { after, test } from "node:test";
 import { closeBrowser, idle, MODEL, openPage, RUNTIME, startSymbio, until, type Symbio } from "./harness.js";
 
-const OTHER = RUNTIME === "copilot" ? "opencode" : "copilot";
-const LABEL = { opencode: "OpenCode", copilot: "GitHub Copilot CLI" } as const;
+const OTHER = RUNTIME === "opencode" ? "copilot" : "opencode";
+const LABEL = { opencode: "OpenCode", copilot: "GitHub Copilot CLI", claude: "Claude Code" } as const;
 
 // Nothing installed: no runtime from the environment, nor from Symbio's own node_modules.
 // Given an earlier instance's folder, the same data (Symbio's, and the runtimes').
 const freshEnv = (root?: string): Record<string, string> => ({
   SYMBIO_OPENCODE_BIN: "",
   SYMBIO_COPILOT_SDK: "",
+  SYMBIO_CLAUDE_SDK: "",
   SYMBIO_NO_DEV_RUNTIMES: "1",
   SYMBIO_RUNTIME_INSTALLER: path.resolve(import.meta.dirname, "fake-installer.mjs"),
   ...(root
@@ -60,13 +62,14 @@ test("a first run asks for an agent runtime, installs the one chosen, and offers
     [
       ["opencode", false],
       ["copilot", false],
+      ["claude", false],
     ],
   );
 
   const { page } = await openPage(symbio);
   const firstRun = page.locator('[data-testid="first-run"]');
   await firstRun.locator("h2", { hasText: "Getting started" }).waitFor();
-  await firstRun.locator("p", { hasText: "Agents run on an agent runtime: a program like OpenCode or GitHub Copilot CLI." }).waitFor();
+  await firstRun.locator("p", { hasText: "Agents run on an agent runtime: a program like OpenCode, GitHub Copilot CLI or Claude Code." }).waitFor();
   assert.ok(await firstRun.locator('li[data-step="project"] button', { hasText: "New project" }).isDisabled(), "not before a runtime and models");
   assert.ok(await page.locator(".page-head button", { hasText: "New project" }).isDisabled(), "nothing to run agents on yet");
   // A project can't be created on a runtime that isn't installed.
@@ -137,7 +140,7 @@ test("a runtime agents run on can't be removed; one projects use is installed ag
 
 test(
   "an OpenCode on PATH can be opted into, and Symbio downloads nothing",
-  { skip: RUNTIME === "copilot" && "the PATH opt-in is OpenCode-only" },
+  { skip: RUNTIME !== "opencode" && "the PATH opt-in is OpenCode-only" },
   async () => {
     const root = mkdtempSync(path.join(os.tmpdir(), "sym-e2e-path-"));
     const symbio = await startSymbio({ ...freshEnv(root), SYMBIO_OPENCODE_BIN: "", ...fakeOpenCodeOnPath(root) });
@@ -148,6 +151,7 @@ test(
       [
         ["opencode", false, null],
         ["copilot", false, null],
+        ["claude", false, null],
       ],
       "off by default, even with an executable on PATH",
     );
@@ -226,5 +230,24 @@ test("first run with GitHub Copilot signed out: the models step is signing in", 
   await models.locator("span", { hasText: "sign in with your GitHub account" }).waitFor({ timeout: 20_000 });
   await models.getByRole("button", { name: "Sign in with GitHub" }).waitFor();
   assert.ok(await page.locator('li[data-step="project"] button', { hasText: "New project" }).isDisabled());
+  assert.deepEqual((page as any).errors, []);
+});
+
+test("first run with Claude Code signed out: the models step signs in to Claude", async () => {
+  const symbio = await startSymbio({ ...freshEnv(), SYMBIO_FAKE_CLAUDE_SIGNED_OUT: "1" });
+  running.push(symbio);
+  await symbio.call("POST", "/runtimes/claude/install");
+  await until("the install", async () => (await symbio.call("GET", "/runtimes")).find((r: any) => r.kind === "claude").installed, 20_000, symbio.output);
+  const { page } = await openPage(symbio);
+  const models = page.locator('[data-testid="first-run"] li[data-step="models"]');
+  // Claude Code is started to read its sign-in: signed out, the step asks for it.
+  await models.locator("span", { hasText: "sign in with your Claude account" }).first().waitFor({ timeout: 20_000 });
+  assert.ok(await page.locator('li[data-step="project"] button', { hasText: "New project" }).isDisabled());
+  // Claude Code gives a page to sign in on (the stand-in signs in a moment later).
+  await models.getByRole("button", { name: "Sign in to Claude" }).click();
+  await models.getByRole("link", { name: "Open the sign-in page" }).waitFor();
+  assert.equal(await models.getByRole("link", { name: "Open the sign-in page" }).getAttribute("href"), "https://claude.ai/oauth/authorize?fake=1");
+  await models.locator(".copilot-login", { hasText: "Using e2e@example.com" }).waitFor({ timeout: 20_000 });
+  await page.locator('li[data-step="models"].done').waitFor({ timeout: 20_000 });
   assert.deepEqual((page as any).errors, []);
 });

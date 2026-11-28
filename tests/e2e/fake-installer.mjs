@@ -5,7 +5,7 @@ import { writeFileSync } from "node:fs";
 import path from "node:path";
 
 const here = import.meta.dirname;
-const ENTRIES = { opencode: "fake-opencode.mjs", copilot: "fake-copilot.mjs" };
+const ENTRIES = { opencode: "fake-opencode.mjs", copilot: "fake-copilot.mjs", claude: "fake-claude.mjs" };
 
 export async function install(kind, dir) {
   if (process.env.SYMBIO_FAKE_INSTALL_FAILS === kind) throw new Error("npm couldn't reach the registry (stand-in)");

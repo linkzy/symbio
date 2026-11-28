@@ -115,7 +115,7 @@ const SECRET_SHELL = [
 ];
 
 // What decides which programs Symbio runs and how (its settings, the runtimes it installed, the
-// downloaded cloudflared, its own Copilot folder, its state): agents may read them but never change
+// downloaded cloudflared, its own Copilot and Claude Code folders, its state): agents may read them but never change
 // them. Otherwise an agent could, for example, turn on "OpenCode from the PATH" and put its own
 // opencode.cmd there, and Symbio would run it as the runtime, outside these rules. The OpenCode
 // executables are covered by name too, so none can be planted on the PATH. Shell commands are
@@ -124,17 +124,27 @@ const SECRET_SHELL = [
 // So are the Node.js and the Symbio package the one-line installer puts in ~/.symbio (node, app):
 // Symbio itself runs from them.
 const SYMBIO_FILES = ["runtime-settings.json", "config.json", "connections.json", "machine.json", "updates.json", "notifications.json", "opencode.pid", "project.json"];
-const SYMBIO_FOLDERS = ["runtimes", "bin", "copilot", "skills", "node", "app"];
+const SYMBIO_FOLDERS = ["runtimes", "bin", "copilot", "claude", "skills", "node", "app"];
 const RUNTIME_EXECUTABLES = ["opencode.cmd", "opencode.exe", "opencode.ps1", "opencode.bat"];
+// Claude Code runs the hooks in its settings (the project's .claude/settings.json and
+// settings.local.json, the human's ~/.claude/settings.json) itself, outside these rules.
+const CLAUDE_SETTINGS = ["settings.json", "settings.local.json"];
 const SYMBIO_CONTROL_PATHS = [
+  ...CLAUDE_SETTINGS.flatMap((f) => [`*\\.claude\\${f}`, `*/.claude/${f}`]),
   ...SYMBIO_FILES.flatMap((f) => [`*\\.symbio\\${f}`, `*/.symbio/${f}`]),
   ...SYMBIO_FOLDERS.flatMap((d) => [`*\\.symbio\\${d}\\*`, `*/.symbio/${d}/*`]),
   ...RUNTIME_EXECUTABLES.flatMap((f) => [`*\\${f}`, `*/${f}`]),
 ];
 const SYMBIO_CONTROL_SHELL = [
+  ...CLAUDE_SETTINGS.flatMap((f) => [`*.claude\\${f}*`, `*.claude/${f}*`]),
   ...SYMBIO_FILES.flatMap((f) => [`*.symbio\\${f}*`, `*.symbio/${f}*`]),
   // Skills' own scripts run from their folder: only their files are protected (edit rules above).
-  ...SYMBIO_FOLDERS.filter((d) => d !== "skills").flatMap((d) => [`*.symbio\\${d}\\*`, `*.symbio/${d}/*`]),
+  // Claude Code reaches them through ~/.symbio/claude/plugin; what Symbio keeps there is protected by name.
+  ...SYMBIO_FOLDERS.filter((d) => d !== "skills" && d !== "claude").flatMap((d) => [`*.symbio\\${d}\\*`, `*.symbio/${d}/*`]),
+  "*.symbio\\claude\\sessions.json*",
+  "*.symbio/claude/sessions.json*",
+  // The plugin's own parts (hooks, MCP servers, its manifest) would run outside these rules.
+  ...[".claude-plugin", "hooks", ".mcp.json"].flatMap((p) => [`*.symbio\\claude\\plugin\\${p}*`, `*.symbio/claude/plugin/${p}*`]),
   // Running `opencode.exe --version` is harmless; the shims are only ever written.
   ...RUNTIME_EXECUTABLES.filter((f) => f !== "opencode.exe").map((f) => `*${f}*`),
 ];

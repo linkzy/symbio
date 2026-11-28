@@ -58,9 +58,9 @@ never updates itself. To test updates without npm, install a packed version into
 prefix and point it at a stand-in registry: `SYMBIO_UPDATE_REGISTRY` (serves `/symbio/latest`),
 `SYMBIO_UPDATE_SPEC` (what to install, e.g. a `.tgz`) and `SYMBIO_UPDATE_CHANGELOG`.
 
-The runtimes are pinned dev dependencies (`@opencode/cli`, patch updates only; `@github/copilot-sdk`,
-exact), and they're the versions users install. Moving to a newer one means re-verifying the APIs in
-[opencode-api.md](opencode-api.md) or [copilot-api.md](copilot-api.md) first; users get it with the
+The runtimes are pinned dev dependencies (`@opencode/cli`, patch updates only; `@github/copilot-sdk`
+and `@anthropic-ai/claude-agent-sdk`, exact), and they're the versions users install. Moving to a newer one means re-verifying the APIs in
+[opencode-api.md](opencode-api.md), [copilot-api.md](copilot-api.md) or [claude-api.md](claude-api.md) first; users get it with the
 Symbio update (Settings → Agent runtimes reinstalls; a missing one is reinstalled at startup).
 
 ## When the release workflow fails

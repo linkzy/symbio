@@ -1,9 +1,11 @@
 # What Symbio does
 
-- **Your choice of agent runtime.** OpenCode or GitHub Copilot CLI, per project, each with its own
-  models; Symbio's rules, tools, plan and messages work the same on both. Install them from Symbio
-  (nothing else on your machine changes), and move a project from one to the other in its settings:
-  every agent writes a handoff and continues on the other runtime with its tasks and work.
+- **Your choice of agent runtime.** OpenCode, GitHub Copilot CLI or Claude Code, per project, each
+  with its own models; Symbio's rules, tools, plan and messages work the same on each. Install them
+  from Symbio (nothing else on your machine changes), and move a project from one to another in its
+  settings: every agent writes a handoff and continues on the other runtime with its tasks and work.
+  Claude Code uses your own Claude Code setup: a Claude account (sign in from Settings), an API key,
+  or Claude on Microsoft Foundry, Amazon Bedrock or Google Vertex AI.
 - **One conversation, a whole team.** You chat with core. It asks what you want, studies an
   existing folder before touching it, and makes a plan of tasks: for you to approve, or, when you
   let it decide, started right away for you to change if you want.

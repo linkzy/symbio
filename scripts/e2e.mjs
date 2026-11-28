@@ -1,12 +1,12 @@
 #!/usr/bin/env node
 // Runs the end-to-end tests once per agent runtime (tests/e2e/harness.ts), so a change that works
-// on one runtime can't break the other unnoticed. Both runtimes run at the same time, each running
+// on one runtime can't break another unnoticed. The runtimes run at the same time, each running
 // several test files at once: every file starts its own Symbio, ports and folders, so they don't
 // share anything.
 //
-//   node scripts/e2e.mjs                         every test, on OpenCode and on GitHub Copilot CLI
+//   node scripts/e2e.mjs                         every test, on OpenCode, GitHub Copilot CLI and Claude Code
 //   node scripts/e2e.mjs --runtime copilot       one runtime
-//   node scripts/e2e.mjs tests/e2e/team.test.ts  some files (on both)
+//   node scripts/e2e.mjs tests/e2e/team.test.ts  some files (on each runtime)
 //   node scripts/e2e.mjs --jobs 1                test files at once per runtime (default: from this
 //                                                computer's CPU threads and memory; SYMBIO_E2E_JOBS)
 //   node scripts/e2e.mjs --serial                one runtime after the other, one file at a time
@@ -26,7 +26,7 @@ const take = (flag, hasValue = true) => {
 const runtimeArg = take("--runtime");
 const serial = !!take("--serial", false);
 const jobsArg = take("--jobs") ?? process.env.SYMBIO_E2E_JOBS;
-const runtimes = runtimeArg ? [runtimeArg] : ["opencode", "copilot"];
+const runtimes = runtimeArg ? [runtimeArg] : ["opencode", "copilot", "claude"];
 const files = args.length ? args : ["tests/e2e/*.test.ts"];
 const tsx = path.join(path.dirname(createRequire(import.meta.url).resolve("tsx/package.json")), "dist", "cli.mjs");
 

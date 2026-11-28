@@ -240,10 +240,10 @@ export interface Approval {
 
 export type CoreMode = "auto" | "plan" | "act";
 
-/** The program that runs the agents: OpenCode, or GitHub Copilot CLI. */
-export type RuntimeKind = "opencode" | "copilot";
+/** The program that runs the agents: OpenCode, GitHub Copilot CLI or Claude Code. */
+export type RuntimeKind = "opencode" | "copilot" | "claude";
 
-export const RUNTIME_LABEL: Record<RuntimeKind, string> = { opencode: "OpenCode", copilot: "GitHub Copilot CLI" };
+export const RUNTIME_LABEL: Record<RuntimeKind, string> = { opencode: "OpenCode", copilot: "GitHub Copilot CLI", claude: "Claude Code" };
 
 /** A skill (skills.ts): Symbio's, the human's, or one found elsewhere on this computer. */
 export interface SkillInfo {
@@ -461,6 +461,8 @@ export interface RuntimeView {
   login: string | null;
   /** A GitHub sign-in in progress: the code to enter on GitHub. */
   signIn: { userCode: string; verificationUri: string; expiresAt: number } | null;
+  /** A Claude sign-in in progress: the page to open. */
+  signInPage: string | null;
   signInError: string | null;
   /** A copy already on the computer (on the PATH): its version, whether Symbio can run on it, and whether it does. */
   computer: { path: string; version: string | null; usable: boolean; chosen: boolean } | null;
@@ -862,6 +864,10 @@ export const api = {
   installRuntime: (kind: RuntimeKind) => call<RuntimeView>("POST", `/runtimes/${kind}/install`),
   removeRuntime: (kind: RuntimeKind) => call<RuntimeView>("DELETE", `/runtimes/${kind}`),
   checkCopilot: () => call<RuntimeView>("POST", "/runtimes/copilot/check"),
+  checkClaude: () => call<RuntimeView>("POST", "/runtimes/claude/check"),
+  claudeSignIn: () => call<RuntimeView>("POST", "/runtimes/claude/sign-in"),
+  claudeSignInCode: (code: string) => call<RuntimeView>("POST", "/runtimes/claude/sign-in/code", { code }),
+  cancelClaudeSignIn: () => call<RuntimeView>("DELETE", "/runtimes/claude/sign-in"),
   copilotSignIn: () => call<RuntimeView>("POST", "/runtimes/copilot/sign-in"),
   cancelCopilotSignIn: () => call<RuntimeView>("DELETE", "/runtimes/copilot/sign-in"),
   models: (runtime?: RuntimeKind) => call<ModelInfo[]>("GET", `/models${runtime ? `?runtime=${runtime}` : ""}`),
