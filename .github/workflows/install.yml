@@ -25,7 +25,7 @@ jobs:
       SMOKE_DIR: ${{ github.workspace }}\smoke # (the runner context isn't available here)
       SMOKE_INSTALLER: ${{ github.workspace }}\scripts\install\install.ps1
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
       - name: Smoke test (as `irm … | iex` runs the installer)
         run: |
           New-Item -ItemType Directory $env:SMOKE_DIR | Out-Null
@@ -41,7 +41,7 @@ jobs:
     runs-on: ${{ matrix.os }}
     timeout-minutes: 30
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
       - name: Smoke test (as `curl … | sh` runs the installer)
         run: SMOKE_KEEP=1 sh scripts/platform/smoke.sh
       - name: Started again, in a new shell
