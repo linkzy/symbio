@@ -5,6 +5,8 @@ versions follow [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+## [0.40.0]
+
 - **Claude Code as an agent runtime** ([#74](https://github.com/linkzy/symbio/issues/74)). Next to OpenCode and GitHub
   Copilot CLI: install it from Settings → Agent runtimes (or the first run) and pick it for a project, or move a
   project to it. Agents run on Claude models with your own Claude Code setup: a Claude account (sign in from Settings),

@@ -44,7 +44,7 @@ In this order: first what lets a team run unattended (done: being told when it n
 you, spending limits and scheduled work), then the pieces that open up small issues for anyone (done: settings in
 groups and the whole interface translatable, with a language per issue), then reaching more people (done: installing with one line, a clear first run, notifications worth reading, Linux and macOS, light by default), then more agent CLIs, then features.
 
-1. ✅ **Claude Code as an agent runtime.** ([#74](https://github.com/linkzy/symbio/issues/74)) Done, next release: through
+1. ✅ **Claude Code as an agent runtime.** ([#74](https://github.com/linkzy/symbio/issues/74)) Done in 0.40.0: through
    the Claude Agent SDK, behind `AgentRuntime` like GitHub Copilot CLI, so people who pay for Claude can use Symbio without
    switching tools. Codex and Gemini CLI can follow the same way.
 2. **Which skills were used.** ([#63](https://github.com/linkzy/symbio/issues/63)) Loading a skill shows as a step in
@@ -130,6 +130,7 @@ Collected, not sorted or promised yet.
 
 Newest first; details per version in [CHANGELOG.md](../CHANGELOG.md).
 
+- **0.40.0** — Claude Code as a third agent runtime (#74): your Claude subscription, an API key, or Claude on Microsoft Foundry, Amazon Bedrock or Google Vertex AI; sign in from Settings; projects move to and from it like between the other runtimes.
 - **0.39.0** — Light by default: core offers how to start (go ahead, brainstorm, briefing, grilling) and goes ahead when nobody picks; specs, glossary and documentation only when the work needs them; a two-step New project with the free models chosen; OpenCode's free models need no account; OpenCode at 235 MB; saved secrets survive a restart on Linux without a desktop (#9); OpenCode 2.4's model list (#57); Help in About.
 - **0.38.0** — Symbio starts on a Windows without the Visual C++ runtime, and the Windows installer installs it; installer fixes for minimal Linux, zsh and `~/.bash_profile`; platform smoke tests on clean Windows and Linux; the installers served by the website (#71 done).
 - **0.37.0** — Install with one line, no Node.js needed (#71); a first run that walks through what Symbio needs (#58), and runtimes already on the computer, per runtime (#59); notifications you choose and can read (#73); Settings → About, with privacy and usage statistics.
