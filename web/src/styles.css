@@ -523,6 +523,10 @@ input[type="checkbox"], input[type="radio"] { accent-color: var(--accent); margi
 .more-options { border: 1px solid var(--border); border-radius: var(--r); padding: 10px 12px; flex-shrink: 0; }
 .more-options > summary { cursor: pointer; font-size: 13px; color: var(--text-2); }
 .more-options[open] > summary { color: var(--text); }
+/* The first run's fresh install, under the runtimes found on the computer. */
+/* A program's path on the computer is long and has no spaces: it wraps inside the card. */
+.runtime-computer .runtime-card-desc { overflow-wrap: anywhere; }
+.runtime-fresh > .runtime-cards { margin-top: 10px; }
 .model-legend { display: flex; align-items: center; gap: 4px; padding: 8px 12px 0; flex-wrap: wrap; }
 .model-legend svg { vertical-align: -2px; }
 .start-offer { border-color: color-mix(in srgb, var(--accent) 45%, transparent); }

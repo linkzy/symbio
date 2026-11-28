@@ -5,7 +5,8 @@ import { streamSSE } from "hono/streaming";
 import { bus, type UiEvent } from "./bus.js";
 import type { OpencodeRuntime } from "./opencode/runtime.js";
 import { runtimeOf, type AgentRuntime, type RuntimeKind } from "./runtime/types.js";
-import { computerVersion, findOnPath, hasInstalledCopy, isInstalled, knownVersion, locate, NotInstalledError, RUNTIME_PACKAGES, RuntimeInstaller, testedVersion } from "./runtime/install.js";
+import { computerAccount } from "./runtime/accounts.js";
+import { computerVersion, findOnPath, hasInstalledCopy, isInstalled, knownVersion, locate, NotInstalledError, RUNTIME_PACKAGES, RuntimeInstaller, sdkCopy, testedVersion } from "./runtime/install.js";
 import { loadRuntimeSettings, setFromComputer } from "./runtime/settings.js";
 import { CopilotRuntime } from "./copilot/runtime.js";
 import { ClaudeRuntime } from "./claude/runtime.js";
@@ -166,8 +167,15 @@ export function createApi(store: Store, runtime: OpencodeRuntime, team: Team, co
     const kind = (typeof body.usePathOpenCode === "boolean" ? "opencode" : body.kind) as RuntimeKind | undefined;
     const on = typeof body.usePathOpenCode === "boolean" ? body.usePathOpenCode : body.fromComputer;
     if (!kind || !RUNTIME_PACKAGES[kind] || typeof on !== "boolean") return c.json({ error: "Give a runtime (kind) and fromComputer: true or false." }, 400);
-    if (on && !RUNTIME_PACKAGES[kind].computerUsable) return c.json({ error: `Symbio can't run ${RUNTIME_PACKAGES[kind].label} from the computer's copy.` }, 400);
+    if (on && !findOnPath(kind)) return c.json({ error: `${RUNTIME_PACKAGES[kind].label} isn't on this computer (its program wasn't found on the PATH).` }, 400);
     await setFromComputer(kind, on);
+    // Copilot and Claude Code run the computer's program through their SDK: fetched now (a few MB) when Symbio has none.
+    if (on && RUNTIME_PACKAGES[kind].sdk && !locate(kind)) {
+      installer.install(kind, { sdkOnly: true }).catch((err) => console.error(`[runtime] installing ${kind}'s SDK:`, err.message));
+    }
+    // A runtime already running keeps the program it started with: restarted when nothing runs on it.
+    const r = team.runtimes.get(kind);
+    if (r && r.state === "running" && !store.list().some((p) => p.agents.some((a) => runtimeOf(a) === kind && a.status !== "stopped"))) await r.stop();
     bus.publish({ type: "runtime", ...runtimeInfo() });
     return c.json(pathSettings());
   });
@@ -189,8 +197,10 @@ export function createApi(store: Store, runtime: OpencodeRuntime, team: Team, co
     return {
       path: found.entry,
       version: version ?? null,
-      usable: RUNTIME_PACKAGES[kind].computerUsable,
-      chosen: RUNTIME_PACKAGES[kind].computerUsable && loadRuntimeSettings().fromComputer[kind] === true,
+      chosen: loadRuntimeSettings().fromComputer[kind] === true,
+      // Who it's set up with (a label, never a key), and what Symbio downloads to use it (its SDK).
+      account: computerAccount(kind),
+      sdkSizeMB: RUNTIME_PACKAGES[kind].sdk && !sdkCopy(kind) ? RUNTIME_PACKAGES[kind].sdk!.sizeMB : 0,
     };
   };
 
@@ -252,7 +262,11 @@ export function createApi(store: Store, runtime: OpencodeRuntime, team: Team, co
     const found = locate(r.kind);
     // A PATH OpenCode is already usable: a stale install error must not trigger a download.
     if (!found || (installer.state(r.kind).error && found.source !== "path")) {
-      installer.install(r.kind).catch((err) => console.error(`[runtime] installing ${r.kind}:`, err.message));
+      installer
+        .install(r.kind)
+        // One that failed to start (the computer's copy, before this one) starts again on the new copy.
+        .then(() => (r.state === "crashed" ? r.start() : undefined))
+        .catch((err) => console.error(`[runtime] installing ${r.kind}:`, err.message));
     }
     return c.json(runtimeView(r), 202);
   });

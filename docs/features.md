@@ -2,7 +2,8 @@
 
 - **Your choice of agent runtime.** OpenCode, GitHub Copilot CLI, Claude Code or Codex, per project, each
   with its own models; Symbio's rules, tools, plan and messages work the same on each. Install them
-  from Symbio (nothing else on your machine changes), and move a project from one to another in its
+  from Symbio (nothing else on your machine changes), or use the one you already have, as it's set up
+  (your sign-in, your providers): the first run offers those first. Move a project from one to another in its
   settings: every agent writes a handoff and continues on the other runtime with its tasks and work.
   Claude Code uses your own Claude Code setup: a Claude account (sign in from Settings), an API key,
   or Claude on Microsoft Foundry, Amazon Bedrock or Google Vertex AI. Codex uses your ChatGPT account

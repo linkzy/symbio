@@ -2,10 +2,11 @@
 // (a runtime installed for Symbio, or the one already on the computer; the models; git; then a
 // project), installs the one the human picks (here with a stand-in for npm that "installs" the
 // stand-in runtimes), offers only installed ones for new projects, and installs again one that
-// existing projects use but that's missing. A Copilot CLI on the computer is mentioned, not used.
+// existing projects use but that's missing. A runtime already on the computer comes first, used as
+// it's set up (its sign-in), and one that doesn't start falls back to Symbio's own copy.
 // Claude Code signed out: the models step signs in to Claude.
 import assert from "node:assert/strict";
-import { chmodSync, existsSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { chmodSync, existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { after, test } from "node:test";
@@ -23,6 +24,9 @@ const freshEnv = (root?: string): Record<string, string> => ({
   SYMBIO_CODEX_BIN: "",
   SYMBIO_NO_DEV_RUNTIMES: "1",
   SYMBIO_RUNTIME_INSTALLER: path.resolve(import.meta.dirname, "fake-installer.mjs"),
+  // Without the runtimes the developer's own computer has (they'd come first on the first run).
+  PATH: cleanPath(),
+  Path: cleanPath(),
   ...(root
     ? Object.fromEntries([
         ["SYMBIO_HOME", path.join(root, "home")],
@@ -30,23 +34,6 @@ const freshEnv = (root?: string): Record<string, string> => ({
       ])
     : {}),
 });
-
-// A real launcher on PATH that starts the stand-in OpenCode: .cmd on Windows (npm's shims are
-// batch files), a shell script elsewhere. Nothing here touches the human's own OpenCode.
-function fakeOpenCodeOnPath(root: string): Record<string, string> {
-  const dir = path.join(root, "path-bin");
-  mkdirSync(dir, { recursive: true });
-  const source = path.resolve(import.meta.dirname, "fake-opencode.mjs");
-  if (process.platform === "win32") {
-    writeFileSync(path.join(dir, "opencode.cmd"), `@echo off\r\nnode "${source}" %*\r\n`);
-  } else {
-    const file = path.join(dir, "opencode");
-    writeFileSync(file, `#!/bin/sh\nexec node "${source}" "$@"\n`);
-    chmodSync(file, 0o755);
-  }
-  const value = `${dir}${path.delimiter}${process.env.PATH ?? process.env.Path ?? ""}`;
-  return { PATH: value, Path: value };
-}
 
 const running: Symbio[] = [];
 after(async () => {
@@ -140,85 +127,124 @@ test("a runtime agents run on can't be removed; one projects use is installed ag
   assert.ok(!existsSync(path.join(home, "runtimes", RUNTIME)));
 });
 
-test(
-  "an OpenCode on PATH can be opted into, and Symbio downloads nothing",
-  { skip: RUNTIME !== "opencode" && "the PATH opt-in is OpenCode-only" },
-  async () => {
-    const root = mkdtempSync(path.join(os.tmpdir(), "sym-e2e-path-"));
-    const symbio = await startSymbio({ ...freshEnv(root), SYMBIO_OPENCODE_BIN: "", ...fakeOpenCodeOnPath(root) });
-    running.push(symbio);
+// What each runtime's program says it is on the computer (`--version`): Copilot and Claude Code
+// report it once Symbio runs them, which shows the computer's program is the one running.
+const PROGRAM_VERSION = { opencode: "9.9.9", copilot: "1.0.200", claude: "2.1.400", codex: "0.172.0-fake" } as const;
 
-    assert.deepEqual(
-      (await symbio.call("GET", "/runtimes")).map((r: any) => [r.kind, r.installed, r.source]),
-      [
-        ["opencode", false, null],
-        ["copilot", false, null],
-        ["claude", false, null],
-        ["codex", false, null],
-      ],
-      "off by default, even with an executable on PATH",
-    );
-    assert.equal((await symbio.call("GET", "/runtime/settings")).pathAvailable, true);
-
-    // Chosen on the first run, with its version and the one Symbio is tested with.
-    const { page } = await openPage(symbio);
-    const card = page.locator('[data-testid="first-run"] .runtime-card[data-runtime="opencode"]');
-    await card.locator("p", { hasText: "Found on this computer 9.9.9. Symbio is tested with" }).waitFor();
-    await card.locator("button", { hasText: "Use the one on this computer 9.9.9" }).click();
-    await page.locator('li[data-step="runtime"].done', { hasText: "OpenCode · the one on this computer" }).waitFor({ timeout: 10_000 });
-    await until("the PATH OpenCode to be used", async () => {
-      const r = (await symbio.call("GET", "/runtimes")).find((x: any) => x.kind === "opencode");
-      return r.installed && r.source === "path";
-    }, 10_000, symbio.output);
-
-    const views = await symbio.call("GET", "/runtimes");
-    const opencode = views.find((r: any) => r.kind === "opencode");
-    assert.equal(opencode.removable, false, "there's no Symbio copy to remove");
-    await assert.rejects(symbio.call("DELETE", "/runtimes/opencode"), /wasn't installed by Symbio/);
-    assert.equal(existsSync(path.join(symbio.root, "home", "runtimes", "opencode")), false, "nothing was downloaded");
-
-    const project = await symbio.call("POST", "/projects", {
-      name: "from-path",
-      directory: symbio.folder("from-path"),
-      coordinatorModel: MODEL,
-      allowedModels: [MODEL],
-      runtime: "opencode",
-    });
-    await symbio.call("POST", `/projects/${project.id}/start`);
-    await idle(symbio, project.id);
-    assert.equal((await symbio.call("GET", "/runtime")).runtimes.find((r: any) => r.kind === "opencode").state, "running");
-    assert.equal((await symbio.call("GET", "/runtime/settings")).usePathOpenCode, true, "the choice is persisted");
-    // Settings: the same choice in the card, turned off from there.
-    await page.goto(`${symbio.base}/#/settings`);
-    const settingsCard = page.locator('#runtimes .runtime-card[data-runtime="opencode"]');
-    await settingsCard.locator(".list-sub", { hasText: "Using the one on this computer" }).waitFor();
-    assert.equal(await settingsCard.getByRole("checkbox", { name: "Use the one on this computer 9.9.9" }).isChecked(), true);
-    assert.deepEqual((page as any).errors, []);
-  },
-);
-
-test("a GitHub Copilot CLI on the computer is mentioned in Settings, with why Symbio installs its own (not on the first run)", async () => {
-  const root = mkdtempSync(path.join(os.tmpdir(), "sym-e2e-copilot-cli-"));
+/**
+ * A runtime's program on a temporary PATH, as npm puts one there: a .cmd shim on Windows, a shell
+ * script elsewhere. OpenCode and Codex run their stand-ins; Copilot's and Claude Code's only say
+ * their version (their SDK stand-ins do the work). `broken`: one this Symbio can't run.
+ */
+function programOnPath(root: string, broken = false): Record<string, string> {
   const dir = path.join(root, "path-bin");
   mkdirSync(dir, { recursive: true });
-  writeFileSync(path.join(root, "version.mjs"), 'console.log("GitHub Copilot CLI 1.0.116.")');
-  if (process.platform === "win32") writeFileSync(path.join(dir, "copilot.cmd"), `@echo off\r\nnode "${path.join(root, "version.mjs")}" %*\r\n`);
-  else {
-    writeFileSync(path.join(dir, "copilot"), `#!/bin/sh\nexec node "${path.join(root, "version.mjs")}" "$@"\n`);
-    chmodSync(path.join(dir, "copilot"), 0o755);
+  let source: string;
+  if (broken) {
+    source = path.join(root, "broken.mjs");
+    writeFileSync(source, 'if (process.argv[2] === "--version") console.log("9.0.0"); else process.exit(1);\n');
+  } else if (RUNTIME === "opencode" || RUNTIME === "codex") {
+    source = path.resolve(import.meta.dirname, `fake-${RUNTIME}.mjs`);
+  } else {
+    source = path.join(root, "version.mjs");
+    writeFileSync(source, `console.log(${JSON.stringify(RUNTIME === "copilot" ? `GitHub Copilot CLI ${PROGRAM_VERSION.copilot}.` : `${PROGRAM_VERSION.claude} (Claude Code)`)});\n`);
   }
-  const value = `${dir}${path.delimiter}${process.env.PATH ?? process.env.Path ?? ""}`;
-  const symbio = await startSymbio({ ...freshEnv(root), PATH: value, Path: value });
+  const command = RUNTIME;
+  if (process.platform === "win32") {
+    writeFileSync(path.join(dir, `${command}.cmd`), `@echo off\r\nnode "${source}" %*\r\n`);
+  } else {
+    const file = path.join(dir, command);
+    writeFileSync(file, `#!/bin/sh\nexec node "${source}" "$@"\n`);
+    chmodSync(file, 0o755);
+  }
+  const value = `${dir}${path.delimiter}${cleanPath()}`;
+  return { PATH: value, Path: value };
+}
+
+/** The PATH without the folders that hold a runtime (the human's own OpenCode, Copilot, Claude Code or Codex). */
+function cleanPath(): string {
+  const names = ["opencode", "copilot", "claude", "codex"].flatMap((n) => (process.platform === "win32" ? [`${n}.exe`, `${n}.cmd`] : [n]));
+  return (process.env.PATH ?? process.env.Path ?? "")
+    .split(path.delimiter)
+    .filter((d) => d && !names.some((n) => existsSync(path.join(d, n))))
+    .join(path.delimiter);
+}
+
+/** Who the runtime on the computer is set up with, in its own files (a temporary home). */
+function accountFiles(root: string): Record<string, string> {
+  const home = path.join(root, "accounts");
+  mkdirSync(path.join(home, ".copilot"), { recursive: true });
+  mkdirSync(path.join(home, ".codex"), { recursive: true });
+  writeFileSync(path.join(home, ".copilot", "config.json"), JSON.stringify({ lastLoggedInUser: { host: "https://github.com", login: "octo-e2e" } }));
+  writeFileSync(path.join(home, ".claude.json"), JSON.stringify({ oauthAccount: { emailAddress: "e2e@example.com" } }));
+  const jwt = ["e30", Buffer.from(JSON.stringify({ email: "e2e@example.com" })).toString("base64url"), "sig"].join(".");
+  writeFileSync(path.join(home, ".codex", "auth.json"), JSON.stringify({ auth_mode: "chatgpt", tokens: { id_token: jwt } }));
+  return { SYMBIO_ACCOUNTS_HOME: home };
+}
+const ACCOUNT_LINE = { opencode: "Its free models work right away.", copilot: "Signed in: octo-e2e.", claude: "Signed in: e2e@example.com.", codex: "Signed in: e2e@example.com." } as const;
+
+test("a runtime already on the computer comes first, and is used as it's set up: Symbio downloads at most its SDK", async () => {
+  const root = mkdtempSync(path.join(os.tmpdir(), "sym-e2e-path-"));
+  const symbio = await startSymbio({ ...freshEnv(root), ...programOnPath(root), ...accountFiles(root) });
   running.push(symbio);
+
+  const views = await symbio.call("GET", "/runtimes");
+  assert.deepEqual(views.map((r: any) => [r.kind, r.installed]), [["opencode", false], ["copilot", false], ["claude", false], ["codex", false]], "not used before it's chosen");
+  assert.equal(views.filter((r: any) => r.computer).map((r: any) => r.kind).join(), RUNTIME, "the one on the PATH is found");
+
+  // The first run leads with it: who it's set up with, and one button. A fresh copy is the other choice, folded.
   const { page } = await openPage(symbio);
-  // The first run stays short: nothing about a copy Symbio can't use.
-  await page.locator('[data-testid="first-run"] .runtime-card[data-runtime="copilot"]').waitFor();
-  assert.equal(await page.locator('[data-testid="first-run"] .runtime-card[data-runtime="copilot"] [data-testid="computer-copy"]').count(), 0);
-  assert.equal(await page.locator('[data-testid="first-run"] .runtime-card[data-runtime="copilot"] button', { hasText: "Use the one on this computer" }).count(), 0);
+  const firstRun = page.locator('[data-testid="first-run"]');
+  await firstRun.locator('[data-testid="found-intro"]', { hasText: "Already on this computer: use one as it is, with your account and settings." }).waitFor();
+  const card = firstRun.locator(`[data-testid="computer-choice"][data-runtime="${RUNTIME}"]`);
+  await card.locator("p", { hasText: ACCOUNT_LINE[RUNTIME] }).waitFor();
+  await card.locator(".list-title", { hasText: PROGRAM_VERSION[RUNTIME] }).waitFor({ timeout: 15_000 });
+  await card.locator("p", { hasText: RUNTIME === "copilot" || RUNTIME === "claude" ? "it only downloads a small connector" : "nothing to install, no new sign-in" }).waitFor();
+  assert.equal(await firstRun.locator("details.runtime-fresh").getAttribute("open"), null, "a fresh copy is folded away");
+  await card.getByRole("button", { name: `Use ${LABEL[RUNTIME]}` }).click();
+  await firstRun.locator('li[data-step="runtime"].done', { hasText: `${LABEL[RUNTIME]} · the one on this computer` }).waitFor({ timeout: 20_000 });
+  await firstRun.locator('li[data-step="models"].done').waitFor({ timeout: 20_000 });
+
+  const own = path.join(root, "home", "runtimes", RUNTIME);
+  if (RUNTIME === "copilot" || RUNTIME === "claude") {
+    assert.equal(JSON.parse(readFileSync(path.join(own, "runtime.json"), "utf8")).sdkOnly, true, "only the SDK it's driven through");
+    // The computer's program is the one running: its version.
+    await until("the computer's program to run", async () => (await symbio.call("GET", "/runtimes")).find((r: any) => r.kind === RUNTIME).version === PROGRAM_VERSION[RUNTIME], 20_000, symbio.output);
+  } else {
+    assert.equal(existsSync(own), false, "nothing was downloaded");
+    assert.equal((await symbio.call("GET", "/runtimes")).find((r: any) => r.kind === RUNTIME).removable, false, "there's no Symbio copy to remove");
+  }
+
+  const project = await symbio.call("POST", "/projects", { name: "from-path", directory: symbio.folder("from-path"), coordinatorModel: MODEL, allowedModels: [MODEL], runtime: RUNTIME });
+  await symbio.call("POST", `/projects/${project.id}/start`);
+  await idle(symbio, project.id);
+  assert.notEqual((await symbio.call("GET", `/projects/${project.id}`)).agents[0].status, "error");
+  assert.equal((await symbio.call("GET", "/runtime/settings")).fromComputer[RUNTIME], true, "the choice is kept");
+
+  // Settings: the same choice in the card, with who it's set up with.
   await page.goto(`${symbio.base}/#/settings/agents`);
-  const note = page.locator('[data-testid="computer-copy"]');
-  await note.filter({ hasText: "GitHub Copilot CLI 1.0.116 is on this computer. Symbio can't run agents on it" }).waitFor({ timeout: 15_000 });
-  await assert.rejects(symbio.call("PUT", "/runtime/settings", { kind: "copilot", fromComputer: true }), /can't run GitHub Copilot CLI from the computer's copy/);
+  const settingsCard = page.locator(`#runtimes .runtime-card[data-runtime="${RUNTIME}"]`);
+  await settingsCard.locator(".list-sub", { hasText: "Using the one on this computer" }).waitFor();
+  assert.equal(await settingsCard.getByRole("checkbox", { name: /Use the one on this computer/ }).isChecked(), true);
+  if (RUNTIME !== "opencode") await settingsCard.locator("p", { hasText: ACCOUNT_LINE[RUNTIME] }).waitFor();
+  assert.deepEqual((page as any).errors, []);
+});
+
+test("a runtime on the computer that doesn't start with this Symbio offers Symbio's own copy instead", async () => {
+  const root = mkdtempSync(path.join(os.tmpdir(), "sym-e2e-broken-"));
+  const symbio = await startSymbio({ ...freshEnv(root), ...programOnPath(root, true) });
+  running.push(symbio);
+  await symbio.call("PUT", "/runtime/settings", { kind: RUNTIME, fromComputer: true });
+  await until("chosen", async () => (await symbio.call("GET", "/runtimes")).find((r: any) => r.kind === RUNTIME).installed, 20_000, symbio.output);
+  await symbio.call("POST", `/runtimes/${RUNTIME}/check`).catch(() => {});
+
+  const { page } = await openPage(symbio);
+  const failed = page.locator('[data-testid="first-run"] [data-testid="computer-failed"]');
+  await failed.locator(".error", { hasText: `${LABEL[RUNTIME]} on this computer didn't start with Symbio` }).waitFor({ timeout: 30_000 });
+  await failed.getByRole("button", { name: /Use Symbio's own copy instead/ }).click();
+  await page.locator('[data-testid="first-run"] li[data-step="runtime"].done', { hasText: `${LABEL[RUNTIME]} · installed for Symbio` }).waitFor({ timeout: 20_000 });
+  await page.locator('[data-testid="first-run"] li[data-step="models"].done').waitFor({ timeout: 30_000 });
+  assert.equal((await symbio.call("GET", "/runtime/settings")).fromComputer[RUNTIME], undefined, "back to Symbio's own");
   assert.deepEqual((page as any).errors, []);
 });
 

@@ -1,12 +1,13 @@
 // Which agent runtimes are installed, and installing them. Symbio doesn't ship any: the human
 // installs the ones they want (Settings → Runtimes, or the first-run cards), and Symbio downloads
 // the version it was tested with into its own folder (~/.symbio/runtimes/<kind>), with npm. Removing
-// one deletes that folder. A copy already on the computer (on the PATH) can be used instead, for the
-// runtimes that allow it, but only when the human opts in: by default Symbio runs the version it was
-// tested with.
+// one deletes that folder. A copy already on the computer (on the PATH) can be used instead, when the
+// human chooses it: with their own setup (sign-in, providers), and nothing big to download. Copilot
+// and Claude Code are driven through their SDKs, so Symbio keeps the SDK (installed without the
+// program it comes with: a few MB) and points it at the computer's program.
 //
 // A runtime is found, in order: a path given in the environment (development, the end-to-end tests'
-// stand-ins), the computer's copy when opted in, Symbio's own copy, or (in a development checkout)
+// stand-ins), the computer's copy when chosen, Symbio's own copy, or (in a development checkout)
 // the copy in Symbio's node_modules.
 
 import { execFile, spawn } from "node:child_process";
@@ -40,11 +41,10 @@ export interface RuntimePackage {
   /** Its command, to find a copy already on the computer (on the PATH) and read its version. */
   command: string;
   /**
-   * Whether Symbio can run on the computer's copy (when the human opts in). Copilot and Claude Code
-   * can't: Symbio drives them through their SDKs, which talk to the runtime version they come with
-   * (docs/copilot-api.md, docs/claude-api.md), so a copy found is only mentioned.
+   * Driven through an SDK (Copilot, Claude Code): with the computer's copy, Symbio still needs the
+   * SDK, installed without the program it comes with, and gives it the computer's program.
    */
-  computerUsable: boolean;
+  sdk?: { sizeMB: number };
 }
 
 export const RUNTIME_PACKAGES: Record<RuntimeKind, RuntimePackage> = {
@@ -72,7 +72,6 @@ export const RUNTIME_PACKAGES: Record<RuntimeKind, RuntimePackage> = {
     },
     env: "SYMBIO_OPENCODE_BIN",
     command: "opencode",
-    computerUsable: true,
   },
   copilot: {
     kind: "copilot",
@@ -89,7 +88,7 @@ export const RUNTIME_PACKAGES: Record<RuntimeKind, RuntimePackage> = {
     },
     env: "SYMBIO_COPILOT_SDK",
     command: "copilot",
-    computerUsable: false,
+    sdk: { sizeMB: 12 },
   },
   claude: {
     kind: "claude",
@@ -106,8 +105,7 @@ export const RUNTIME_PACKAGES: Record<RuntimeKind, RuntimePackage> = {
     },
     env: "SYMBIO_CLAUDE_SDK",
     command: "claude",
-    // Like Copilot's: the SDK speaks to the Claude Code version it comes with (docs/claude-api.md).
-    computerUsable: false,
+    sdk: { sizeMB: 41 },
   },
   codex: {
     kind: "codex",
@@ -132,8 +130,6 @@ export const RUNTIME_PACKAGES: Record<RuntimeKind, RuntimePackage> = {
     },
     env: "SYMBIO_CODEX_BIN",
     command: "codex",
-    // Symbio speaks Codex's app-server protocol, which changes between versions (docs/codex-api.md).
-    computerUsable: false,
   },
 };
 
@@ -148,12 +144,52 @@ export interface Located {
   version: string | null;
   /** Windows shims from npm are batch files: Node can only start them through cmd.exe. */
   shell?: boolean;
+  /** For a runtime driven through its SDK (entry), the computer's program the SDK starts. */
+  program?: string;
 }
 
-/** Whether Symbio's own copy is there, even when another source is currently preferred. */
+/** Whether Symbio's own copy is there (the whole runtime, or only its SDK), even when another source is preferred. */
 export function hasInstalledCopy(kind: RuntimeKind): boolean {
+  return installedCopy(kind) !== null;
+}
+
+/** Symbio's own copy: where it starts, and whether it's only the SDK. */
+export function installedCopy(kind: RuntimeKind): { entry: string; sdkOnly: boolean; version: string | null } | null {
   const manifest = readJson(manifestFile(kind));
-  return typeof manifest?.entry === "string" && existsSync(manifest.entry);
+  if (typeof manifest?.entry !== "string" || !existsSync(manifest.entry)) return null;
+  return { entry: manifest.entry, sdkOnly: manifest.sdkOnly === true, version: manifest.version ?? null };
+}
+
+/** Symbio's own copy when it's the whole runtime, not only the SDK kept for the computer's program. */
+function wholeCopy(kind: RuntimeKind): Located | null {
+  const copy = installedCopy(kind);
+  return copy && !copy.sdkOnly ? { entry: copy.entry, source: "symbio", version: copy.version } : null;
+}
+
+/** The SDK of a runtime driven through one, from wherever Symbio has it (its whole copy included). */
+export function sdkCopy(kind: RuntimeKind): string | null {
+  const fromEnv = process.env[RUNTIME_PACKAGES[kind].env]?.trim();
+  if (fromEnv) return fromEnv;
+  return installedCopy(kind)?.entry ?? developmentCopy(kind)?.entry ?? null;
+}
+
+/**
+ * What a program found on the PATH really runs. npm's Windows shims are batch files Node can't
+ * start without a shell: the script or executable they name (`"%dp0%\node_modules\…\cli.js" %*`)
+ * is started instead (a script with this Node). Anything else is started as it is.
+ */
+export function programOf(found: Located): string {
+  if (!found.shell) return found.entry;
+  try {
+    const text = readFileSync(found.entry, "utf8");
+    const targets = [...text.matchAll(/"([^"]+\.(?:m?js|cjs|exe))"\s*%\*/gi)].map((m) => m[1]);
+    const target = targets.at(-1);
+    if (!target) return found.entry;
+    const file = path.resolve(path.dirname(found.entry), target.replace(/%~?dp0%?\\?/gi, ""));
+    return existsSync(file) ? file : found.entry;
+  } catch {
+    return found.entry;
+  }
 }
 
 /** A runtime's executable on the PATH (a copy installed on the computer), if there is one. */
@@ -182,19 +218,35 @@ export function findOnPath(kind: RuntimeKind): Located | null {
 export function locate(kind: RuntimeKind): Located | null {
   const spec = RUNTIME_PACKAGES[kind];
   const fromEnv = process.env[spec.env]?.trim();
-  if (fromEnv) return { entry: fromEnv, source: "environment", version: null };
-  // Opt-in and explicit: PATH can hold any version, so never use it silently.
-  if (spec.computerUsable && loadRuntimeSettings().fromComputer[kind]) {
+  // A program named in the environment wins (development, tests); an SDK named there (the stand-ins)
+  // still runs the computer's program when that's chosen.
+  if (fromEnv && !spec.sdk) return { entry: fromEnv, source: "environment", version: null };
+  // Chosen by the human: PATH can hold any version, so never use it silently.
+  if (loadRuntimeSettings().fromComputer[kind]) {
     const onPath = findOnPath(kind);
-    if (onPath) return { ...onPath, version: versions.get(onPath.entry)?.version ?? null };
+    if (onPath) {
+      const version = versions.get(onPath.entry)?.version ?? null;
+      if (spec.sdk) {
+        // Driven through the SDK: without it (not downloaded yet) there's nothing to run.
+        const sdk = sdkCopy(kind);
+        return sdk ? { entry: sdk, source: "path", version, program: programOf(onPath) } : null;
+      }
+      // OpenCode is started through its shim as it is; Codex's program directly.
+      if (kind === "opencode") return { ...onPath, version };
+      return { entry: programOf(onPath), source: "path", version };
+    }
   }
-  if (hasInstalledCopy(kind)) {
-    const manifest = readJson(manifestFile(kind))!;
-    return { entry: manifest.entry, source: "symbio", version: manifest.version ?? null };
-  }
+  if (fromEnv) return { entry: fromEnv, source: "environment", version: null };
+  const own = wholeCopy(kind);
+  if (own) return own;
+  return developmentCopy(kind);
+}
+
+/** A development checkout's runtime, in its own node_modules (dev dependencies). */
+function developmentCopy(kind: RuntimeKind): Located | null {
+  const spec = RUNTIME_PACKAGES[kind];
   if (process.env.SYMBIO_NO_DEV_RUNTIMES === "1") return null;
-  // A development checkout has the runtimes in its own node_modules (dev dependencies). Only there:
-  // an installed Symbio could otherwise pick up a copy someone installed globally next to it.
+  // Only there: an installed Symbio could otherwise pick up a copy someone installed globally next to it.
   try {
     const dir = packageDir(spec.npm);
     const root = symbioRoot();
@@ -264,7 +316,8 @@ function symbioRoot(): string | null {
 /** Loads a module runtime (the Copilot or Claude Agent SDK, or a stand-in for it) from where it was located. */
 export async function importRuntime(kind: RuntimeKind): Promise<any> {
   const found = locate(kind);
-  if (!found || found.source === "path") throw new NotInstalledError(kind);
+  // From the computer, the module is still Symbio's SDK (and `program` the computer's).
+  if (!found || (found.source === "path" && !found.program)) throw new NotInstalledError(kind);
   return import(pathToFileURL(path.resolve(found.entry)).href);
 }
 
@@ -300,17 +353,20 @@ export class RuntimeInstaller extends EventEmitter<{ change: [RuntimeKind] }> {
     return this.states.get(kind) ?? { installing: false, log: [], error: null };
   }
 
-  /** Starts installing (or returns the install under way); resolves when it's done. */
-  install(kind: RuntimeKind): Promise<void> {
+  /**
+   * Starts installing (or returns the install under way); resolves when it's done. `sdkOnly`: only
+   * the SDK of a runtime driven through one (its program is the computer's), without the program.
+   */
+  install(kind: RuntimeKind, { sdkOnly = false }: { sdkOnly?: boolean } = {}): Promise<void> {
     let job = this.running.get(kind);
     if (!job) {
-      job = this.run(kind).finally(() => this.running.delete(kind));
+      job = this.run(kind, sdkOnly && !!RUNTIME_PACKAGES[kind].sdk).finally(() => this.running.delete(kind));
       this.running.set(kind, job);
     }
     return job;
   }
 
-  private async run(kind: RuntimeKind) {
+  private async run(kind: RuntimeKind, sdkOnly: boolean) {
     const spec = RUNTIME_PACKAGES[kind];
     const state: InstallState = { installing: true, log: [], error: null };
     this.states.set(kind, state);
@@ -322,10 +378,14 @@ export class RuntimeInstaller extends EventEmitter<{ change: [RuntimeKind] }> {
       let entry: string | null;
       const standIn = process.env.SYMBIO_RUNTIME_INSTALLER?.trim();
       if (standIn) {
-        entry = await (await import(pathToFileURL(path.resolve(standIn)).href)).install(kind, dir);
+        entry = await (await import(pathToFileURL(path.resolve(standIn)).href)).install(kind, dir, { sdkOnly });
       } else {
         await fs.writeFile(path.join(dir, "package.json"), JSON.stringify({ name: `symbio-runtime-${kind}`, private: true }, null, 2));
-        await npmInstall(dir, `${spec.npm}@${testedVersion(kind)}`, (line) => {
+        // The program comes in the SDK's optional dependencies (the platform's package): left out.
+        // Without install scripts too: leaving out optional packages leaves Copilot's FFI library
+        // (koffi) without its prebuilt binaries, and its script then tries to compile it (it isn't
+        // used when the SDK starts a program; verified).
+        await npmInstall(dir, `${spec.npm}@${testedVersion(kind)}`, sdkOnly ? ["--omit=optional", "--ignore-scripts"] : [], (line) => {
           state.log = [...state.log, line].slice(-12);
           this.onChange(kind);
         });
@@ -333,7 +393,7 @@ export class RuntimeInstaller extends EventEmitter<{ change: [RuntimeKind] }> {
         if (entry && existsSync(entry)) await spec.trim?.(path.join(dir, "node_modules"), entry);
       }
       if (!entry || !existsSync(entry)) throw new Error(`${spec.label} was downloaded, but its program isn't where its package says.`);
-      await fs.writeFile(manifestFile(kind), JSON.stringify({ kind, npm: spec.npm, version: installedVersion(entry), entry, installedAt: Date.now() }, null, 2));
+      await fs.writeFile(manifestFile(kind), JSON.stringify({ kind, npm: spec.npm, version: installedVersion(entry), entry, installedAt: Date.now(), ...(sdkOnly ? { sdkOnly: true } : {}) }, null, 2));
       state.installing = false;
     } catch (err) {
       state.installing = false;
@@ -373,11 +433,11 @@ export function withOwnNode(env: NodeJS.ProcessEnv): NodeJS.ProcessEnv {
 }
 
 /** `npm install <spec>` in a folder, with npm's output line by line. */
-function npmInstall(dir: string, spec: string, onLine: (line: string) => void): Promise<void> {
+function npmInstall(dir: string, spec: string, extra: string[], onLine: (line: string) => void): Promise<void> {
   return new Promise((resolve, reject) => {
     const win = process.platform === "win32";
     // In the folder itself (cwd), so its path never goes through a shell.
-    const child = spawn(win ? "npm.cmd" : "npm", ["install", spec, "--no-audit", "--no-fund", "--omit=dev", "--loglevel=http"], {
+    const child = spawn(win ? "npm.cmd" : "npm", ["install", spec, "--no-audit", "--no-fund", "--omit=dev", ...extra, "--loglevel=http"], {
       cwd: dir,
       shell: win,
       windowsHide: true,

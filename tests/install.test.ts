@@ -1,12 +1,12 @@
 // Finding and installing agent runtimes (runtime/install.ts): Symbio ships none.
 import assert from "node:assert/strict";
-import { chmodSync, existsSync, mkdtempSync, readFileSync, writeFileSync } from "node:fs";
+import { chmodSync, existsSync, mkdirSync, mkdtempSync, readFileSync, writeFileSync } from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { afterEach, test } from "node:test";
 
 process.env.SYMBIO_HOME = mkdtempSync(path.join(os.tmpdir(), "sym-install-home-"));
-const { findOnPath, hasInstalledCopy, locate, RuntimeInstaller, runtimesDir, testedVersion } = await import("../src/server/runtime/install.js");
+const { findOnPath, hasInstalledCopy, locate, programOf, RuntimeInstaller, runtimesDir, testedVersion } = await import("../src/server/runtime/install.js");
 const { loadRuntimeSettings, setFromComputer } = await import("../src/server/runtime/settings.js");
 
 const standIn = path.resolve(import.meta.dirname, "e2e", "fake-installer.mjs");
@@ -30,7 +30,7 @@ afterEach(async () => {
   }
   if (savedPath === undefined) delete process.env.PATH;
   else process.env.PATH = savedPath;
-  await setFromComputer("opencode", false);
+  for (const kind of ["opencode", "copilot", "claude", "codex"] as const) await setFromComputer(kind, false);
 });
 
 test("a development checkout finds the runtimes in its own node_modules, at the versions it installs", () => {
@@ -133,15 +133,51 @@ test("relative folders on the PATH are skipped (they'd depend on where Symbio wa
   }
 });
 
-test("a Copilot CLI on the computer is found, but never run (the SDK needs its own runtime version)", async () => {
+test("a Copilot CLI on the computer runs through Symbio's SDK, installed without the program it comes with", async () => {
   process.env.SYMBIO_NO_DEV_RUNTIMES = "1";
   process.env.SYMBIO_COPILOT_SDK = "";
-  const copilot = path.join(pathDir, process.platform === "win32" ? "copilot.cmd" : "copilot");
+  process.env.SYMBIO_RUNTIME_INSTALLER = standIn;
+  const copilot = path.join(pathDir, process.platform === "win32" ? "copilot.exe" : "copilot");
   writeFileSync(copilot, "");
+  if (process.platform !== "win32") chmodSync(copilot, 0o755);
   usePath();
   await setFromComputer("copilot", true);
-  assert.equal(findOnPath("copilot")?.entry, copilot, "found, to mention it");
-  assert.equal(locate("copilot"), null, "but not used, even if the setting says so");
+  assert.equal(locate("copilot"), null, "no SDK yet: nothing to drive it with");
+
+  await new RuntimeInstaller().install("copilot", { sdkOnly: true });
+  assert.equal(JSON.parse(readFileSync(path.join(runtimesDir(), "copilot", "runtime.json"), "utf8")).sdkOnly, true);
+  const found = locate("copilot");
+  assert.equal(found?.source, "path");
+  assert.equal(found?.entry, path.resolve(import.meta.dirname, "e2e", "fake-copilot.mjs"), "the SDK is Symbio's");
+  assert.equal(found?.program, copilot, "the program is the computer's");
+
+  // Back to Symbio's own: an SDK alone isn't a runtime, so the whole copy is installed again.
+  await setFromComputer("copilot", false);
+  assert.equal(locate("copilot"), null);
+  assert.equal(hasInstalledCopy("copilot"), true, "the SDK can still be removed");
+  await new RuntimeInstaller().remove("copilot");
+});
+
+test("npm's Windows shims are started as the script they run, without a shell", { skip: process.platform !== "win32" && "npm's .cmd shims are Windows-only" }, () => {
+  const dir = mkdtempSync(path.join(os.tmpdir(), "sym-shim-"));
+  const target = path.join(dir, "node_modules", "@openai", "codex", "bin", "codex.js");
+  mkdirSync(path.dirname(target), { recursive: true });
+  writeFileSync(target, "");
+  // As npm writes it (npm 11).
+  const shim = path.join(dir, "codex.cmd");
+  writeFileSync(
+    shim,
+    [
+      "@ECHO off", "GOTO start", ":find_dp0", "SET dp0=%~dp0", "EXIT /b", ":start", "SETLOCAL", "CALL :find_dp0", "",
+      'IF EXIST "%dp0%\\node.exe" (', '  SET "_prog=%dp0%\\node.exe"', ") ELSE (", '  SET "_prog=node"', "  SET PATHEXT=%PATHEXT:;.JS;=;%", ")", "",
+      'endLocal & goto #_undefined_# 2>NUL || title %COMSPEC% & "%_prog%"  "%dp0%\\node_modules\\@openai\\codex\\bin\\codex.js" %*',
+    ].join("\r\n"),
+  );
+  assert.equal(programOf({ entry: shim, source: "path", version: null, shell: true }), target);
+  // Something else (a hand-written batch file): started as it is.
+  const other = path.join(dir, "other.cmd");
+  writeFileSync(other, "@echo off\r\necho hi\r\n");
+  assert.equal(programOf({ entry: other, source: "path", version: null, shell: true }), other);
 });
 
 test("the choice per runtime; OpenCode's earlier setting (usePathOpenCode) still counts", async () => {

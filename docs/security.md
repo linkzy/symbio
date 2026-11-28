@@ -208,10 +208,16 @@ project the connections it needs.
   exact versions Symbio is tested with, into `~/.symbio/runtimes`, when the human asks for one in
   Settings (or at startup, for one existing projects use). By default Symbio never runs one from the
   PATH, so another copy on the computer doesn't change what runs. In Settings → Agent runtimes the
-  human can explicitly opt in to using an OpenCode already on PATH (there, or on the first run);
-  that version may be unverified, and the Copilot and Claude Agent SDKs can't be swapped this way. To show a copy's
-  version, Symbio runs `<command> --version` on what it finds on the PATH (once per file). Agents can't turn that option on (the guard above),
-  only absolute folders on the PATH are searched, and the first `opencode` found there is what runs,
+  human can explicitly choose a runtime already on PATH instead (there, or on the first run), with
+  its own sign-in; that version may be unverified. For Copilot and Claude Code, Symbio still installs
+  their SDK (without the program, nor its install scripts) and gives it the computer's program. To show a copy's
+  version, Symbio runs `<command> --version` on what it finds on the PATH (once per file); to show who
+  it's set up with, it reads a label (an email, a login, a cloud provider's name) from the runtime's
+  own files and environment, never a key or a token (`runtime/accounts.ts`). Claude Code gets
+  Symbio's MCP server (its URL carries a token) over its input, not on its command line where other
+  users of the machine could read it, unless the computer's Claude Code is known to be older than
+  the one the SDK comes with. Agents can't turn that option on (the guard above),
+  only absolute folders on the PATH are searched, and the first one found there is what runs,
   so keep the PATH free of folders others can write to. An npm shim (`opencode.cmd`) is started
   through `cmd.exe`, which keeps the server password in its own environment (OpenCode itself removes
   it); programs running as you could read it from there.

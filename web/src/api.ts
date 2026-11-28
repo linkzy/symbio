@@ -464,8 +464,17 @@ export interface RuntimeView {
   /** A Claude sign-in in progress: the page to open. */
   signInPage: string | null;
   signInError: string | null;
-  /** A copy already on the computer (on the PATH): its version, whether Symbio can run on it, and whether it does. */
-  computer: { path: string; version: string | null; usable: boolean; chosen: boolean } | null;
+  /**
+   * A copy already on the computer (on the PATH): its version, whether Symbio runs it, who it's set
+   * up with (a label: an email, a login, a cloud provider), and what Symbio downloads to drive it (MB; 0: nothing).
+   */
+  computer: {
+    path: string;
+    version: string | null;
+    chosen: boolean;
+    account: { label: string; via: "account" | "cloud" | "key" } | null;
+    sdkSizeMB: number;
+  } | null;
   /** The version Symbio installs and is tested with. */
   testedVersion: string | null;
 }

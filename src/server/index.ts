@@ -19,7 +19,8 @@ import { CopilotRuntime } from "./copilot/runtime.js";
 import { ClaudeRuntime } from "./claude/runtime.js";
 import { CodexRuntime } from "./codex/runtime.js";
 import { runtimeOf, type RuntimeKind } from "./runtime/types.js";
-import { isInstalled, RUNTIME_PACKAGES, RuntimeInstaller } from "./runtime/install.js";
+import { findOnPath, isInstalled, RUNTIME_PACKAGES, RuntimeInstaller } from "./runtime/install.js";
+import { loadRuntimeSettings } from "./runtime/settings.js";
 import { Store, globalDir } from "./store.js";
 import { Team } from "./team.js";
 import { removeOrphanWorkspaces } from "./workspaces.js";
@@ -309,8 +310,10 @@ const installer = new RuntimeInstaller();
     if (!isInstalled(r.kind)) {
       if (!usedBy(r.kind).length) continue;
       console.log(`${label} isn't installed, and projects use it: installing it (Settings → Agent runtimes shows how it goes)…`);
+      // The computer's copy chosen and still there: only the SDK it's driven through is missing.
+      const sdkOnly = !!RUNTIME_PACKAGES[r.kind].sdk && loadRuntimeSettings().fromComputer[r.kind] === true && !!findOnPath(r.kind);
       installer
-        .install(r.kind)
+        .install(r.kind, { sdkOnly })
         .then(() => (active(r.kind) ? start() : undefined))
         .catch((err) => console.error(`${label} couldn't be installed:`, err.message));
     } else if (active(r.kind)) void start();

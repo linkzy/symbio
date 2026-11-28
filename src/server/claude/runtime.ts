@@ -16,7 +16,7 @@ import { emptyUsage, type Usage } from "../costs.js";
 import { evaluate, type PermissionRule } from "../guard.js";
 import { processTreeMemory } from "../opencode/runtime.js";
 import { listSkills } from "../skills.js";
-import { importRuntime, locate, NotInstalledError } from "../runtime/install.js";
+import { computerVersion, findOnPath, importRuntime, locate, NotInstalledError } from "../runtime/install.js";
 import type {
   AgentRuntime,
   BackgroundShell,
@@ -180,6 +180,9 @@ export class ClaudeRuntime extends EventEmitter<RuntimeEvents> implements AgentR
     try {
       mkdirSync(this.home, { recursive: true });
       this.sdk = await this.loadSdk();
+      // The computer's Claude Code: its version decides how MCP servers reach it (programOption).
+      const onPath = locate("claude")?.program ? findOnPath("claude") : null;
+      if (onPath) await computerVersion(onPath);
       this.meta = readJson(this.metaFile()) ?? {};
       this.writePlugin();
       await this.checkLogin();
@@ -657,7 +660,7 @@ export class ClaudeRuntime extends EventEmitter<RuntimeEvents> implements AgentR
   /** A session opened for questions only (sign-in, version, models), with no prompt and nothing stored. */
   private probe(): { query: ClaudeQuery; end: () => void } {
     const input = inputStream();
-    const query = this.api().query({ prompt: input.stream, options: { cwd: this.home, settingSources: ["user"], persistSession: false, env: claudeEnv() } });
+    const query = this.api().query({ prompt: input.stream, options: { cwd: this.home, settingSources: ["user"], persistSession: false, env: claudeEnv(), ...programOption() } });
     return {
       query,
       end: () => {
@@ -700,8 +703,10 @@ export class ClaudeRuntime extends EventEmitter<RuntimeEvents> implements AgentR
       // Echoes each message as it joins the conversation: a queued prompt being delivered.
       extraArgs: { "replay-user-messages": null },
       env: claudeEnv(),
+      ...programOption(),
       spawnClaudeCodeProcess: (o: any) => {
-        const child = spawn(o.command, o.args, { cwd: o.cwd, env: o.env, stdio: ["pipe", "pipe", "pipe"], windowsHide: true, signal: o.signal });
+        // A Claude Code that's a script (npm's) runs with the Node running Symbio, which may not be on the PATH.
+        const child = spawn(o.command === "node" ? process.execPath : o.command, o.args, { cwd: o.cwd, env: o.env, stdio: ["pipe", "pipe", "pipe"], windowsHide: true, signal: o.signal });
         if (child.pid) onSpawn(child.pid);
         return child;
       },
@@ -1296,6 +1301,7 @@ function claudeCli(): { command: string; args: string[] } | null {
   if (fromEnv) return /\.m?js$/.test(fromEnv) ? { command: process.execPath, args: [fromEnv] } : { command: fromEnv, args: [] };
   const sdk = locate("claude");
   if (!sdk) return null;
+  if (sdk.program) return /\.[cm]?js$/i.test(sdk.program) ? { command: process.execPath, args: [sdk.program] } : { command: sdk.program, args: [] };
   // …/node_modules/@anthropic-ai/claude-agent-sdk/sdk.mjs → …/@anthropic-ai/claude-agent-sdk-<platform>-<arch>/claude[.exe]
   const scope = path.dirname(path.dirname(sdk.entry));
   const exe = process.platform === "win32" ? "claude.exe" : "claude";
@@ -1304,6 +1310,40 @@ function claudeCli(): { command: string; args: string[] } | null {
     if (existsSync(file)) return { command: file, args: [] };
   }
   return null;
+}
+
+/**
+ * The Claude Code on the computer, when the human chose it: the SDK starts that one instead of its
+ * own. MCP servers (Symbio's, with the header naming the agent) then go to Claude Code over its
+ * input, not on its command line where other users of the machine could read them, when it's at
+ * least the version the SDK comes with (older ones can't read them there).
+ */
+function programOption(): { pathToClaudeCodeExecutable?: string; mcpServersDelivery: "argv" | "initialize" } {
+  const found = locate("claude");
+  if (!found?.program) return { mcpServersDelivery: "initialize" };
+  // Only one known to be older gets them on its command line (the URL carries a token). Unknown
+  // (its --version unreadable): over its input, and one really too old stops with the SDK's error.
+  const bundled = sdkClaudeCodeVersion(found.entry);
+  const older = !!bundled && !!found.version && compareVersions(found.version, bundled) < 0;
+  return { pathToClaudeCodeExecutable: found.program, mcpServersDelivery: older ? "argv" : "initialize" };
+}
+
+/** The Claude Code version the SDK comes with (its package.json's claudeCodeVersion). */
+function sdkClaudeCodeVersion(entry: string): string | null {
+  let dir = path.dirname(entry);
+  for (let i = 0; i < 4; i++) {
+    const v = readJson(path.join(dir, "package.json"))?.claudeCodeVersion;
+    if (typeof v === "string") return v;
+    dir = path.dirname(dir);
+  }
+  return null;
+}
+
+export function compareVersions(a: string, b: string): number {
+  const pa = a.split(/[.-]/).map((x) => Number.parseInt(x, 10) || 0);
+  const pb = b.split(/[.-]/).map((x) => Number.parseInt(x, 10) || 0);
+  for (let i = 0; i < 3; i++) if ((pa[i] ?? 0) !== (pb[i] ?? 0)) return (pa[i] ?? 0) - (pb[i] ?? 0);
+  return 0;
 }
 
 function readJson(file: string): any {

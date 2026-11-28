@@ -137,10 +137,13 @@ browser's. To add a language:
 - Git behavior (worktrees, merges, conflicts, restoring workspaces) is tested against real
   temporary repositories in `tests/workspaces.test.ts`.
 - `tests/e2e/install.test.ts` covers the first run (each step, installing a runtime, using the
-  computer's OpenCode, a Copilot CLI found on the computer) and the PATH opt-in. The PATH tests
-  build temporary stand-in executables, so they never use your own OpenCode or Copilot.
+  runtime already on the computer with its account, falling back to Symbio's copy when it doesn't
+  start). The PATH tests build temporary stand-in executables (npm-style shims on Windows) and a
+  PATH without your own runtimes, and read accounts from a temporary home
+  (`SYMBIO_ACCOUNTS_HOME`), so they never use your own OpenCode, Copilot, Claude Code or Codex.
 - Adding a runtime: describe how it's found on the computer (`command` in `RUNTIME_PACKAGES`,
-  `runtime/install.ts`) and whether Symbio can run on that copy (`computerUsable`).
+  `runtime/install.ts`), whether it's driven through an SDK (`sdk`: then Symbio installs the SDK
+  alone for the computer's program), and who it's set up with (`runtime/accounts.ts`).
 - `npm run test:contract` starts the bundled OpenCode (or `SYMBIO_OPENCODE_BIN`) with its data in a
   temporary folder and checks every endpoint Symbio relies on that doesn't need a model. CI runs it
   on each push, and daily against the newest OpenCode too (`.github/workflows/opencode-contract.yml`).

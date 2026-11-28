@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from "react";
 import { Bot, Check, Download, ExternalLink, Hexagon, Loader2, LogIn, Sparkles, SquareTerminal, Trash2 } from "lucide-react";
 import { api, subscribe, type RuntimeKind, type RuntimeView } from "./api";
-import { useI18n } from "./i18n";
+import { t as translate, useI18n } from "./i18n";
 
 /**
  * The agent runtimes and whether they're installed, kept current: an install's progress and a
@@ -110,6 +110,7 @@ export function RuntimeCard({ view, onChange }: { view: RuntimeView; onChange: (
         {t("agents.runtimes.needs", { needs: KNOWN.includes(view.kind) ? t(`agents.runtimes.needs.${view.kind}`) : view.needs })}
       </p>
       {view.computer && <ComputerCopy view={view} onChange={onChange} />}
+      <ComputerFailed view={view} onChange={onChange} />
       {view.installing && (
         <div className="runtime-install-log">
           <Loader2 size={13} className="spin" />
@@ -124,23 +125,50 @@ export function RuntimeCard({ view, onChange }: { view: RuntimeView; onChange: (
   );
 }
 
+/** Who a runtime on the computer is set up with, as a sentence ("Signed in as …"), or that none was found. */
+export function accountLine(view: RuntimeView): string | null {
+  const account = view.computer?.account;
+  if (account) return translate(`agents.runtimes.computer.account.${account.via}`, { label: account.label });
+  return view.kind === "opencode" ? null : translate("agents.runtimes.computer.noAccount");
+}
+
 /**
- * A copy of the runtime already on the computer: using it instead of Symbio's own (OpenCode), or why
- * Symbio can't (Copilot: the SDK needs the runtime version it was built with).
+ * The computer's copy chosen, and it failed to start (a version this Symbio doesn't work with):
+ * Symbio's own copy instead, in one click.
  */
+export function ComputerFailed({ view, onChange }: { view: RuntimeView; onChange: () => void }) {
+  const { t } = useI18n();
+  const [busy, setBusy] = useState(false);
+  if (view.source !== "path" || !view.error || view.state === "running") return null;
+  async function useOwn() {
+    setBusy(true);
+    try {
+      await api.setFromComputer(view.kind, false);
+      await api.installRuntime(view.kind);
+    } finally {
+      setBusy(false);
+      onChange();
+    }
+  }
+  return (
+    <div className="stack" style={{ gap: 6 }} data-testid="computer-failed">
+      <div className="error">{t("agents.runtimes.computer.failed", { name: view.label, error: view.error })}</div>
+      <button className="btn sm" style={{ alignSelf: "flex-start" }} disabled={busy} onClick={() => void useOwn()}>
+        <Download size={13} />
+        {t("agents.runtimes.computer.useOwn", { size: size(view.sizeMB) })}
+      </button>
+    </div>
+  );
+}
+
+/** A copy of the runtime already on the computer: run it instead of Symbio's own, with the human's own setup. */
 export function ComputerCopy({ view, onChange }: { view: RuntimeView; onChange: () => void }) {
   const { t } = useI18n();
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const copy = view.computer!;
   const version = copy.version ? ` ${copy.version}` : "";
-  if (!copy.usable) {
-    return (
-      <p className="runtime-card-desc subtle" data-testid="computer-copy">
-        {t("agents.runtimes.computer.unusable", { name: view.label, version })}
-      </p>
-    );
-  }
+  const account = accountLine(view);
   async function choose(on: boolean) {
     setBusy(true);
     setError(null);
@@ -153,18 +181,22 @@ export function ComputerCopy({ view, onChange }: { view: RuntimeView; onChange: 
       onChange();
     }
   }
-  const differs = copy.version && view.testedVersion && copy.version !== view.testedVersion;
+  // Copilot's and Claude Code's tested version is their SDK's, not comparable with the program's.
+  const comparable = view.kind === "opencode" || view.kind === "codex";
+  const differs = comparable && copy.version && view.testedVersion && copy.version !== view.testedVersion;
   return (
     <div className="runtime-computer" data-testid="computer-copy">
       <label className="check">
         <input type="checkbox" checked={copy.chosen} disabled={busy} onChange={(e) => void choose(e.target.checked)} />
         {t("agents.runtimes.computer.use", { version })}
       </label>
+      {account && <p className="runtime-card-desc">{account}</p>}
       <p className="runtime-card-desc subtle">
         {t("agents.runtimes.computer.desc", { path: copy.path })}{" "}
+        {copy.sdkSizeMB > 0 ? `${t("agents.runtimes.computer.sdk", { size: size(copy.sdkSizeMB) })} ` : ""}
         {differs
           ? t("agents.runtimes.computer.differs", { tested: view.testedVersion ?? "" })
-          : !copy.version
+          : comparable && !copy.version
             ? t("agents.runtimes.computer.untested")
             : ""}
       </p>

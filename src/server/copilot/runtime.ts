@@ -16,7 +16,7 @@ import { emptyUsage, type Usage } from "../costs.js";
 import { evaluate, type PermissionRule } from "../guard.js";
 import { processTreeMemory } from "../opencode/runtime.js";
 import { knownSkillNames, skillRoots } from "../skills.js";
-import { importRuntime, NotInstalledError } from "../runtime/install.js";
+import { importRuntime, locate, NotInstalledError } from "../runtime/install.js";
 import type {
   AgentRuntime,
   BackgroundShell,
@@ -68,7 +68,8 @@ export interface SdkClient {
   getSessionMetadata(sessionId: string): Promise<any>;
 }
 
-export type SdkClientFactory = (options: { baseDirectory: string }) => Promise<SdkClient>;
+/** `program`: the Copilot CLI on the computer, when the human chose it (otherwise the SDK's own). */
+export type SdkClientFactory = (options: { baseDirectory: string; program?: string }) => Promise<SdkClient>;
 
 /**
  * The SDK where it's installed (runtime/install.ts), or a stand-in module named by
@@ -78,8 +79,37 @@ const defaultFactory: SdkClientFactory = async (options) => {
   const sdk = await importRuntime("copilot");
   if (typeof sdk.createClient === "function") return sdk.createClient(options);
   const CopilotClient = sdk.CopilotClient ?? sdk.default?.CopilotClient;
-  return new CopilotClient({ baseDirectory: options.baseDirectory, logLevel: "error" }) as SdkClient;
+  const RuntimeConnection = sdk.RuntimeConnection ?? sdk.default?.RuntimeConnection;
+  const client = new CopilotClient({
+    baseDirectory: options.baseDirectory,
+    logLevel: "error",
+    ...(options.program ? { connection: RuntimeConnection.forStdio({ path: options.program }) } : {}),
+  });
+  if (options.program) acceptNextProtocol(client);
+  return client as SdkClient;
 };
+
+/**
+ * The Copilot CLI updates itself and its protocol version moves ahead of the SDK's, which then
+ * refuses it ("SDK supports versions 3-3, but server reports version 4") although the two work
+ * together (verified: SDK 1.0.34 with CLI 1.0.117, protocol 4, docs/copilot-api.md). The computer's
+ * CLI is let through one version ahead; further ahead, the SDK's refusal stands.
+ */
+export function acceptNextProtocol(client: any) {
+  const verify = client.verifyProtocolVersion?.bind(client);
+  if (!verify) return;
+  client.verifyProtocolVersion = async () => {
+    try {
+      await verify();
+    } catch (err) {
+      const m = /supports versions (\d+)-(\d+), but server reports version (\d+)/.exec((err as Error).message ?? "");
+      if (!m || Number(m[3]) !== Number(m[2]) + 1) {
+        throw new Error(`${(err as Error).message} The GitHub Copilot CLI on this computer is too new or too old for this Symbio: use Symbio's own copy (Settings → Agent runtimes) until Symbio is updated.`);
+      }
+      client.negotiatedProtocolVersion = Number(m[3]);
+    }
+  };
+}
 
 /** What Symbio knows about a session: enough to open it again (after a restart, or with new instructions). */
 interface SessionState {
@@ -161,7 +191,7 @@ export class CopilotRuntime extends EventEmitter<RuntimeEvents> implements Agent
     try {
       mkdirSync(this.home, { recursive: true });
       seedLogin(this.home);
-      const client = await this.factory({ baseDirectory: this.home });
+      const client = await this.factory({ baseDirectory: this.home, program: locate("copilot")?.program });
       await client.start();
       this.watchExit(client);
       this.version = (await client.getStatus().catch(() => ({}) as { version?: string })).version ?? null;

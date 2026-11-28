@@ -5,6 +5,14 @@ versions follow [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+- **Use the agent runtime you already have** ([#78](https://github.com/linkzy/symbio/issues/78)). The first run starts with the runtimes found on your computer (OpenCode,
+  GitHub Copilot CLI, Claude Code, Codex), shows the account each one is set up with, and uses the one you pick as it is:
+  your sign-in, your providers (Copilot's own models on Azure AI Foundry, Claude on Microsoft Foundry…), nothing big to
+  download (Copilot and Claude Code need only their SDK, 12 and 41 MB). A fresh copy for Symbio is still there, one click
+  away. Settings → Agent runtimes has the same choice for each runtime; a copy that doesn't start with this Symbio
+  offers Symbio's own instead. Copilot CLIs a protocol version ahead of Symbio's SDK are accepted (verified with
+  1.0.117).
+
 ## [0.41.0]
 
 - **Codex as an agent runtime** ([#75](https://github.com/linkzy/symbio/issues/75)). OpenAI's Codex CLI, next to OpenCode,

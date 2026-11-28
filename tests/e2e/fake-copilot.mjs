@@ -16,7 +16,7 @@
 // Every tool call goes through the session's permission handler first, as Copilot's do. A session
 // on the model "unavailable" fails every turn at once, like a model that isn't available.
 
-import { execSync, spawn } from "node:child_process";
+import { execFileSync, execSync, spawn } from "node:child_process";
 import { randomUUID } from "node:crypto";
 import { existsSync, mkdirSync, readdirSync, readFileSync, writeFileSync } from "node:fs";
 import path from "node:path";
@@ -40,14 +40,31 @@ let spawned = [];
 const logins = new Map();
 const auth = { login: process.env.SYMBIO_FAKE_COPILOT_SIGNED_OUT === "1" ? null : "e2e" };
 
-export function createClient() {
-  return new FakeClient();
+export function createClient(options = {}) {
+  return new FakeClient(options.program);
+}
+
+/**
+ * What a program on the computer says it is (`--version`): the Copilot CLI Symbio was told to run
+ * (a script, run with Node, in the tests).
+ */
+export function programVersion(program) {
+  const out = /\.m?js$/.test(program) ? execFileSync(process.execPath, [program, "--version"], { encoding: "utf8" }) : execFileSync(program, ["--version"], { encoding: "utf8" });
+  return /\d+\.\d+\.\d+/.exec(out)?.[0] ?? out.trim();
 }
 
 class FakeClient {
+  /** @param program The computer's Copilot CLI, when Symbio runs that one instead of the SDK's own. */
+  constructor(program) {
+    this.program = program ?? null;
+  }
   // Like the SDK, the runtime is a process of its own (cliProcess), and agents' commands run under it:
   // here a small Node process that starts each line it's sent in a shell ("@core spawn <command>").
   async start() {
+    // A CLI too far ahead of the SDK is refused as the real SDK refuses it.
+    if (this.program && programVersion(this.program).startsWith("9.")) {
+      throw new Error("SDK protocol version mismatch: SDK supports versions 3-3, but server reports version 9.");
+    }
     this.cliProcess = spawn(
       process.execPath,
       [
@@ -67,7 +84,7 @@ class FakeClient {
     if (runtimeProcess === this.cliProcess) runtimeProcess = null;
   }
   async getStatus() {
-    return { version: "1.0.112-fake", protocolVersion: 3 };
+    return { version: this.program ? programVersion(this.program) : "1.0.112-fake", protocolVersion: 3 };
   }
   async getAuthStatus() {
     return auth.login ? { isAuthenticated: true, authType: "user", login: auth.login } : { isAuthenticated: false, statusMessage: "Not authenticated" };

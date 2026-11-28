@@ -152,18 +152,26 @@ Copilot's; keys never leave the server.
   produced more output tokens). Copilot doesn't check the level for them (an unknown one was
   passed on as is), so Symbio offers `low` … `max` for them.
 
-## No "from the computer" option
+## The Copilot CLI on the computer
 
-Symbio loads the SDK's module from its own copy, and the SDK starts the runtime that comes with it.
-The SDK can be pointed at another runtime executable (`connection: RuntimeConnection.forStdio({
-path })`), but only one speaking its protocol: verified live with SDK 1.0.34 and the Copilot CLI
-1.0.116 installed with winget, `client.start()` fails with "SDK protocol version mismatch: SDK
-supports versions 3-3, but server reports version 4". The CLI updates itself, so a copy on the
-computer would break whenever the two drift apart. So "use the one on this computer" is
-OpenCode-only (`computerUsable: false` for Copilot): a `copilot` found on the PATH is mentioned on
-its card, with its version (`copilot --version`: "GitHub Copilot CLI 1.0.116."), and the
-end-to-end test of the opt-in is skipped on the Copilot run. The sign-in is shared either way (see
-Sign-in above).
+Symbio loads the SDK's module from its own copy, and the SDK starts the runtime that comes with it,
+or another executable: `connection: RuntimeConnection.forStdio({ path })` (a `.js` path runs with
+Node). When the human chooses the computer's `copilot`, Symbio installs the SDK alone
+(`npm install --omit=optional --ignore-scripts`: 12 MB; without `--ignore-scripts`, leaving out the
+optional packages leaves `koffi` without its prebuilt binaries and its install script tries to
+compile it, which fails without CMake; it isn't used when the SDK starts a program) and gives it
+the computer's program.
+
+The CLI updates itself, and its protocol moves ahead of the SDK's: SDK 1.0.34 (the newest on npm)
+supports protocol 3, the CLI 1.0.117 (winget) reports 4, and `client.start()` fails with "SDK
+protocol version mismatch: SDK supports versions 3-3, but server reports version 4". The check
+(`verifyProtocolVersion`, after the `connect` handshake) is the only thing in the way: with it let
+through, the SDK drove CLI 1.0.117 for models, sessions, a turn on Azure AI Foundry (own
+providers) and a shell tool call, and Symbio's core answered on it (verified live). So Symbio lets
+the computer's CLI through **one** protocol version ahead of the SDK (`acceptNextProtocol`); further
+ahead (or behind), the SDK's refusal stands, with a pointer to Symbio's own copy, which the card
+offers in one click. Symbio's own Copilot data folder (`COPILOT_HOME`) and the reused login (see
+Sign-in above) are the same with either program.
 
 ## Co-author lines in commits
 

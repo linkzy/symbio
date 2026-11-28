@@ -174,10 +174,24 @@ Claude Code keeps no diff of a session (`enableFileCheckpointing` / `rewindFiles
 they don't diff them). A task's changes are the edit tools' calls that worked in its turns, each
 edit as a hunk of what it replaced (Write's "File created successfully" marks a new file).
 
-## No "from the computer" option
+## The Claude Code on the computer
 
-As with Copilot, the SDK runs the Claude Code binary it comes with (`pathToClaudeCodeExecutable` can
-point elsewhere, but the SDK and the CLI change together), so a `claude` on the PATH isn't used.
+The SDK runs the Claude Code that comes with it (an optional dependency: the platform's binary),
+or the one `pathToClaudeCodeExecutable` names. When the human chooses the computer's `claude`,
+Symbio installs the SDK alone (`npm install --omit=optional --ignore-scripts`: 41 MB on disk) and
+names the computer's program there; a script (npm's `cli.js`) runs with the Node running Symbio.
+Verified live with Claude Code 2.1.332 as a separate program on the PATH and SDK 0.3.332: it
+started, read the user's setup (Microsoft Foundry from the environment), and core answered and
+called Symbio's tools. The user's settings and sign-in are the same either way (`~/.claude`).
+
+MCP servers reach Claude Code on its command line unless `mcpServersDelivery: "initialize"` (over
+its input); the SDK warns (`CLAUDE_SDK_MCP_SERVERS_ARGV_DEPRECATED`) when a host starts its own
+Claude Code without choosing. Symbio's MCP entry is a URL with a token, so Symbio uses
+`"initialize"` except for a computer's Claude Code known to be older than the SDK's
+(`claudeCodeVersion` in its package.json), which can't read it there and gets `"argv"`. When the
+version can't be read, `"initialize"`: one really too old then stops with the SDK's own error
+("Claude Code too old to read MCP servers from initialize") instead of exposing the token.
+Verified: with `"initialize"` the warning is gone and Symbio's tools work.
 
 ## How Symbio maps it (`src/server/claude/runtime.ts`)
 

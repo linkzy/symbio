@@ -95,6 +95,15 @@ with an `mcpServer/elicitation/request` (`_meta.codex_approval_kind: "mcp_tool_c
 answers `{ action: "accept" }`. The model was told to "call the ping tool of the symbio MCP server"
 and did.
 
+## The Codex on the computer
+
+When the human chooses the computer's `codex`, Symbio starts it as it starts its own (`codex
+app-server`), with the same `~/.codex` (sign-in and config); an npm shim on Windows (`codex.cmd`)
+is started as the script it names (`codex.js`, with the Node running Symbio). Nothing is downloaded.
+Verified live with Codex 0.172.0 as a separate program on the PATH: signed in with ChatGPT, and
+core answered. The app-server protocol changes between versions, so a much newer or older Codex
+may not work: the card then offers Symbio's own copy.
+
 ## Permissions
 
 - With `approvalPolicy: "untrusted"`, Codex asks its host before commands and file changes:

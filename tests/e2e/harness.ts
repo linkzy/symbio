@@ -58,6 +58,11 @@ export async function startSymbio(env: Record<string, string> = {}): Promise<Sym
     SYMBIO_CODEX_BIN: path.join(repo, "tests/e2e/fake-codex.mjs"),
     // Never the user's own Copilot login.
     SYMBIO_COPILOT_USER_HOME: path.join(root, "no-copilot-login"),
+    // Nor the accounts the runtimes on this computer are set up with (the first run shows them).
+    SYMBIO_ACCOUNTS_HOME: path.join(root, "no-accounts"),
+    ...Object.fromEntries(
+      ["CLAUDE_CODE_USE_FOUNDRY", "CLAUDE_CODE_USE_BEDROCK", "CLAUDE_CODE_USE_VERTEX", "ANTHROPIC_API_KEY", "OPENAI_API_KEY", "COPILOT_GITHUB_TOKEN", "GH_TOKEN", "GITHUB_TOKEN", "CODEX_HOME"].map((k) => [k, ""]),
+    ),
     SYMBIO_NO_OPEN: "1",
     // Keeps the vault's test entries apart from real credentials.
     SYMBIO_KEYRING_SERVICE: `symbio-e2e-${port}`,

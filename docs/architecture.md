@@ -49,10 +49,16 @@ Browser UI (React)  ⇄  Symbio server (Node, Hono)  ⇄  opencode serve (OpenCo
   variable (`SYMBIO_OPENCODE_BIN`, `SYMBIO_COPILOT_SDK`), the runtime's copy on the computer (on the
   PATH) when the human opts in for that runtime (the first run, or its card in Settings; stored per
   runtime in `~/.symbio/runtime-settings.json`, `fromComputer`), Symbio's copy, or a development
-  checkout's `node_modules`. Each runtime says how it's found on the computer (its command) and
-  whether Symbio can run on that copy (`computerUsable`): OpenCode can, Copilot can't (the SDK only
-  talks to the runtime version it was built with), so a Copilot CLI found is only mentioned. The
-  copy's version comes from `<command> --version`. By default no PATH executable is used. New projects can only pick an installed runtime; one that existing
+  checkout's `node_modules`. Each runtime says how it's found on the computer (its command). Any of
+  them can run from the computer's copy, as it's set up there (its sign-in, its providers):
+  OpenCode and Codex are started as they are; Copilot and Claude Code are driven through their SDK,
+  which Symbio installs on its own without the program it comes with (`sdkOnly` in `runtime.json`,
+  `--omit=optional --ignore-scripts`: 12 and 41 MB) and points at the computer's program (`program`
+  of `locate()`). npm's Windows shims (`.cmd`) are started as the script or executable they name
+  (`programOf`). The copy's version comes from `<command> --version`; who it's set up with
+  (`runtime/accounts.ts`: a label read from its files and environment, never a key) shows on the
+  first run, which offers the copies found before a fresh install. One that fails to start offers
+  Symbio's own copy instead. By default no PATH executable is used. New projects can only pick an installed runtime; one that existing
   projects use but that's missing (Symbio used to ship OpenCode) is installed at startup.
 - **OpenCode is the default runtime.** Symbio starts its *own* private `opencode serve`: a random port,
   a random `OPENCODE_SERVER_PASSWORD`, Basic auth user `opencode`, in `--stdio` mode so the password
@@ -133,6 +139,7 @@ Browser UI (React)  ⇄  Symbio server (Node, Hono)  ⇄  opencode serve (OpenCo
 | `remote-access.ts` | Optional remote access: Cloudflare quick tunnel, access code, remote sessions, the remote login page |
 | `folder-picker.ts` | Native "choose a folder" dialog on the machine running Symbio |
 | `fsutil.ts` | Writing files atomically (a temporary file, then a rename), so a crash never leaves half a file |
+| `runtime/accounts.ts` | Who a runtime on the computer is set up with (an email, a login, a cloud provider), from its own files, for the first run |
 | `runtime/install.ts`, `runtime/settings.ts` | Installing and removing the runtimes Symbio runs (`~/.symbio/runtimes`), finding them, and the human's runtime settings (`runtime-settings.json`: which runtimes run from the computer's copy) |
 | `runtime/types.ts` | `AgentRuntime`: what Symbio needs from an agent runtime (sessions, prompts, interrupts, models, instructions, permissions, questions, history, usage, changes, background shells) and the event vocabulary the team logic and the chat use. The team and the API call runtimes only through it |
 | `opencode/runtime.ts` | The OpenCode runtime: starts, supervises and restarts `opencode serve`, measures its memory, and implements `AgentRuntime` over its API |

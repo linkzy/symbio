@@ -20,7 +20,7 @@
 // Run as a program (`node fake-claude.mjs auth login`), it stands in for Claude Code's own sign-in
 // (SYMBIO_CLAUDE_CLI): it prints a page to open and signs in a moment later.
 
-import { execSync } from "node:child_process";
+import { execFileSync, execSync } from "node:child_process";
 import { randomUUID } from "node:crypto";
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import path from "node:path";
@@ -161,7 +161,13 @@ class FakeQuery {
   // ---- control requests
 
   async initializationResult() {
-    return { claude_code_version: "2.1.332-fake", models: MODELS, account: await this.accountInfo() };
+    // The computer's Claude Code, when Symbio runs that one: its version, as it says it (a script in the tests).
+    const program = this.options.pathToClaudeCodeExecutable;
+    const said = program ? (/\.m?js$/.test(program) ? execFileSync(process.execPath, [program, "--version"], { encoding: "utf8" }) : execFileSync(program, ["--version"], { encoding: "utf8" })) : "";
+    const version = program ? /\d+\.\d+\.\d+/.exec(said)?.[0] : null;
+    // One this SDK can't drive (the tests' "9.x"): it ends before answering, as a real mismatch would.
+    if (version?.startsWith("9.")) throw new Error("Claude Code process exited with code 1");
+    return { claude_code_version: version ?? "2.1.332-fake", models: MODELS, account: await this.accountInfo() };
   }
   async accountInfo() {
     return signedIn() ? { email: "e2e@example.com", subscriptionType: "max", tokenSource: "claude.ai", apiProvider: "firstParty" } : { tokenSource: "none", apiProvider: "firstParty" };

@@ -2,7 +2,7 @@ import { useEffect, useState } from "react";
 import { Check, Download, ExternalLink, Loader2, Plus } from "lucide-react";
 import { api, type RuntimeView } from "./api";
 import { useI18n } from "./i18n";
-import { ClaudeSignIn, CodexSignIn, CopilotSignIn, size } from "./Runtimes";
+import { accountLine, ClaudeSignIn, CodexSignIn, ComputerFailed, CopilotSignIn, size } from "./Runtimes";
 
 /**
  * Whether the runtimes installed can run agents yet: OpenCode needs models (its free ones count),
@@ -38,7 +38,8 @@ export function useReadiness(runtimes: RuntimeView[] | null): { ready: boolean |
 
 /**
  * The first run, before any project: what Symbio needs, in the order it's done. 1. what agents
- * run on (an agent runtime: installed for Symbio, or the one already on the computer), 2. the
+ * run on (an agent runtime: the ones already on the computer first, used as they're set up; a
+ * fresh copy for Symbio second), 2. the
  * models they use (a provider, or a Copilot sign-in), 3. git (optional), then a project.
  */
 export function FirstRun({ runtimes, reload, onNewProject }: { runtimes: RuntimeView[]; reload: () => void; onNewProject: () => void }) {
@@ -89,6 +90,7 @@ export function FirstRun({ runtimes, reload, onNewProject }: { runtimes: Runtime
   }
 
   const step1 = installed.length > 0;
+  const found = runtimes.filter((r) => r.computer);
   return (
     <div className="first-run section" style={{ padding: 16 }} data-testid="first-run">
       <div>
@@ -104,6 +106,7 @@ export function FirstRun({ runtimes, reload, onNewProject }: { runtimes: Runtime
                 <div key={r.kind}>
                   {r.label} · {r.source === "path" ? t("firstRun.runtime.fromComputer") : t("firstRun.runtime.forSymbio")}
                   {(r.installedVersion ?? r.version) ? ` · ${r.installedVersion ?? r.version}` : ""}
+                  <ComputerFailed view={r} onChange={reload} />
                 </div>
               ))}
               <div className="subtle">{t("firstRun.runtime.more")}</div>
@@ -111,11 +114,31 @@ export function FirstRun({ runtimes, reload, onNewProject }: { runtimes: Runtime
           ) : (
             <>
               <p>{t("firstRun.runtime.what")}</p>
-              <div className="runtime-cards">
-                {runtimes.map((r) => (
-                  <RuntimeChoice key={r.kind} view={r} onChange={reload} />
-                ))}
-              </div>
+              {found.length > 0 ? (
+                <>
+                  {/* Someone who already uses one starts with it: their sign-in and settings, nothing big to download. */}
+                  <p className="small" data-testid="found-intro">{t("firstRun.runtime.found")}</p>
+                  <div className="runtime-cards">
+                    {found.map((r) => (
+                      <ComputerChoice key={r.kind} view={r} onChange={reload} />
+                    ))}
+                  </div>
+                  <details className="more-options runtime-fresh">
+                    <summary>{t("firstRun.runtime.fresh")}</summary>
+                    <div className="runtime-cards">
+                      {runtimes.map((r) => (
+                        <RuntimeChoice key={r.kind} view={r} onChange={reload} />
+                      ))}
+                    </div>
+                  </details>
+                </>
+              ) : (
+                <div className="runtime-cards">
+                  {runtimes.map((r) => (
+                    <RuntimeChoice key={r.kind} view={r} onChange={reload} />
+                  ))}
+                </div>
+              )}
             </>
           )}
         </li>
@@ -220,8 +243,6 @@ function RuntimeChoice({ view, onChange }: { view: RuntimeView; onChange: () => 
       onChange();
     }
   }
-  const copy = view.computer;
-  const version = copy?.version ? ` ${copy.version}` : "";
   const known = view.kind === "opencode" || view.kind === "copilot" || view.kind === "claude" || view.kind === "codex";
   return (
     <div className="runtime-card" data-runtime={view.kind}>
@@ -233,18 +254,54 @@ function RuntimeChoice({ view, onChange }: { view: RuntimeView; onChange: () => 
           <Download size={13} />
           {t("firstRun.runtime.install", { size: size(view.sizeMB) })}
         </button>
-        {copy?.usable && (
-          <button className="btn sm" disabled={busy || view.installing} onClick={() => act(() => api.setFromComputer(view.kind, true))}>
-            {t("firstRun.runtime.useComputer", { version })}
-          </button>
-        )}
       </div>
       <p className="runtime-card-desc subtle">{t("firstRun.runtime.separate")}</p>
-      {copy?.usable && (
-        <p className="runtime-card-desc subtle">
-          {t("firstRun.runtime.computerNote", { version, tested: view.testedVersion ?? "?" })}
-        </p>
+      {view.installing && (
+        <div className="runtime-install-log">
+          <Loader2 size={13} className="spin" />
+          <span className="ellipsis">{view.installLog.at(-1) ?? t("agents.runtimes.downloading")}</span>
+        </div>
       )}
+      {(error || view.installError) && <div className="error">{error ?? t("agents.runtimes.installError", { error: view.installError ?? "" })}</div>}
+    </div>
+  );
+}
+
+/** A runtime already on the computer: who it's set up with, and using it as it is. */
+function ComputerChoice({ view, onChange }: { view: RuntimeView; onChange: () => void }) {
+  const { t } = useI18n();
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  const copy = view.computer!;
+  const account = accountLine(view);
+  async function use() {
+    setBusy(true);
+    setError(null);
+    try {
+      await api.setFromComputer(view.kind, true);
+    } catch (e) {
+      setError((e as Error).message);
+    } finally {
+      setBusy(false);
+      onChange();
+    }
+  }
+  return (
+    <div className="runtime-card" data-runtime={view.kind} data-testid="computer-choice">
+      <div className="list-title">
+        {view.label}
+        {copy.version ? <span className="subtle"> {copy.version}</span> : null}
+      </div>
+      <p className="runtime-card-desc">{account ?? t("firstRun.runtime.openCodeFree")}</p>
+      <div className="row" style={{ gap: 8, flexWrap: "wrap" }}>
+        <button className="btn sm primary" disabled={busy || view.installing} onClick={() => void use()}>
+          <Check size={13} />
+          {t("firstRun.runtime.use", { name: view.label })}
+        </button>
+      </div>
+      <p className="runtime-card-desc subtle">
+        {copy.sdkSizeMB > 0 ? t("firstRun.runtime.useNoteSdk", { size: size(copy.sdkSizeMB) }) : t("firstRun.runtime.useNote")}
+      </p>
       {view.installing && (
         <div className="runtime-install-log">
           <Loader2 size={13} className="spin" />
