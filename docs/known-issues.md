@@ -25,8 +25,7 @@ Problems people ran into, to fix.
   On Claude Code a message already sent can't be taken back before the agent reads it, and a task's
   changes come from the agent's edits, not from a diff ([claude-api.md](claude-api.md)). On Codex an
   agent isn't told why Symbio refused a step (the chat shows it), long commands don't outlive their
-  turn, and a file written with a command isn't in a task's changes; on macOS and Linux, commands Codex
-  considers safe (`cat`, `ls`…) may run without Symbio's rules ([codex-api.md](codex-api.md)).
+  turn, and a file written with a command isn't in a task's changes ([codex-api.md](codex-api.md)).
 - Agent safety rules are pattern-based, not a sandbox (see [security.md](security.md)): agents run as
   your user.
 - No hard CPU or memory limits for what agents start: they run at low priority, and the load guard

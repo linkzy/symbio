@@ -943,12 +943,13 @@ export function modelId(ref: string): string {
 
 /**
  * The command Codex runs, without the shell around it: on Windows it asks about
- * `"…\pwsh.exe" -NoProfile -Command 'Get-Content notes.txt'` (verified), elsewhere `bash -lc '…'`.
+ * `"…\pwsh.exe" -NoProfile -Command 'Get-Content notes.txt'`, on Linux `/bin/bash -lc 'cat notes.txt'`, or
+ * `/bin/bash -lc "echo \"it's\""` when the command holds a single quote (all verified).
  */
 export function innerCommand(full: string): string {
   const m = /\s-(?:Command|c|lc)\s+(['"])([\s\S]*)\1\s*$/i.exec(full);
   if (!m) return full;
-  return m[1] === "'" ? m[2].replace(/''/g, "'") : m[2].replace(/\\"/g, '"');
+  return m[1] === "'" ? m[2].replace(/''/g, "'") : m[2].replace(/\\(["\\$`])/g, "$1");
 }
 
 /** A Codex item as the chat's tool step: its name, input, output and whether it failed. */

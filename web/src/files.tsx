@@ -108,8 +108,18 @@ const codeText = (node: unknown): string => {
   return "";
 };
 
+// One component for every render: a new one each time would remount the blocks (and lose a "Copied" mark) whenever the chat updates.
+function CodeBlock({ children, node: _node, ...props }: any) {
+  return (
+    <div className="code-block">
+      <CopyButton text={codeText(children).replace(/\n$/, "")} label={t("common.copy")} copiedLabel={t("common.copied")} className="code-copy" />
+      <pre {...props}>{children}</pre>
+    </div>
+  );
+}
+
 export function Md({ text, projectId, agentId, className = "md" }: { text: string; projectId: string; agentId?: string | null; className?: string }) {
-  const components: Components = {
+  const components: Components = useMemo(() => ({
     a: ({ href, children }) => {
       const file = parseFileHref(href);
       if (file) {
@@ -125,13 +135,8 @@ export function Md({ text, projectId, agentId, className = "md" }: { text: strin
         </a>
       );
     },
-    pre: ({ children, ...props }) => (
-      <div className="code-block">
-        <CopyButton text={codeText(children).replace(/\n$/, "")} label={t("common.copy")} copiedLabel={t("common.copied")} className="code-copy" />
-        <pre {...props}>{children}</pre>
-      </div>
-    ),
-  };
+    pre: CodeBlock,
+  }), [projectId, agentId]);
   return (
     <div className={className}>
       <Markdown remarkPlugins={[remarkGfm, remarkPaths]} components={components}>

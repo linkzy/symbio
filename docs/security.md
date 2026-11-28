@@ -99,9 +99,8 @@ Projects can also run their agents on Codex. Symbio starts `codex app-server` ov
 port), one process for every thread, with the human's own Codex sign-in (`~/.codex`; Symbio reads only
 who it's signed in as, and its device-code sign-in in Settings is Codex's own). Codex asks Symbio
 before commands and file changes (approval policy "untrusted"), and Symbio's rules answer, the same
-rules as for OpenCode, except that commands Codex considers safe (`cat`, `ls`, `grep`…) run without
-asking: on Windows reading a file asked (verified), on macOS and Linux a `cat` of a secret may not
-reach Symbio's rules; Codex's own sandbox is off, as Symbio's rules are the guard on every runtime.
+rules as for OpenCode; every command asks, reading a file included (verified on Windows and Linux);
+Codex's own sandbox is off, as Symbio's rules are the guard on every runtime.
 Agents' threads have only the skills Symbio gives them. Codex runs hooks and MCP servers from its
 config itself, and its rules decide what runs without asking, so agents can't edit
 `.codex/config.toml`, `hooks.json` or `.codex/rules`. Agents can't read the runtimes' sign-ins (Codex's

@@ -99,16 +99,17 @@ and did.
 
 - With `approvalPolicy: "untrusted"`, Codex asks its host before commands and file changes:
   `item/commandExecution/requestApproval { itemId, command }` (on Windows the command is
-  `"…\pwsh.exe" -NoProfile -Command '…'`; reading a file with `Get-Content` asked too) and
+  `"…\pwsh.exe" -NoProfile -Command '…'`, on Linux `/bin/bash -lc '…'`, or `/bin/bash -lc "…"` with
+  `\"` escapes when the command holds a single quote) and
   `item/fileChange/requestApproval { itemId }` (only the item: its files come with `item/started`).
   The answer is `{ decision: "accept" | "decline" }` (a bare string isn't: it was taken as a refusal).
   Symbio's rules (`guard.ts`) decide; "ask" waits for the human. Approvals for threads that aren't
   Symbio's (or have no rules yet) are declined, and a file change's destination (`kind.move_path`)
   counts as an edit too.
-- **Not verified on macOS and Linux:** `untrusted` runs the commands Codex considers safe (`ls`,
-  `cat`, `grep`…) without asking. On Windows a `Get-Content` asked; on macOS and Linux a `cat` of a
-  secret may never reach Symbio, so its read rules may not apply there. Agents can't change Codex's
-  rules (`.codex/rules`), which decide what runs without asking, nor read its sign-in (`auth.json`).
+- Every command asks, reads included: on Windows `Get-Content`, on Linux (Ubuntu 24.04, Codex
+  0.172.0) `ls -la`, `cat notes.txt`, `cat secret.env`, `grep` and `head` each asked. Not tried on
+  macOS. Codex's rules (`.codex/rules`) can let commands run without asking, so agents can't change
+  them, nor read its sign-in (`auth.json`).
 - The model is told only that a step was declined ("blocked by the approval check"), not why: the
   chat shows Symbio's reason, the agent doesn't get it.
 - `sandbox: "danger-full-access"`: with `workspace-write`, Codex's own sandbox blocked the network

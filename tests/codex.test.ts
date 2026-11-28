@@ -128,6 +128,7 @@ test("Codex's accounts, models, commands and stored turns as Symbio sees them", 
   // As Codex asks about them on Windows (verified) and elsewhere.
   assert.equal(innerCommand(`"C:\\Program Files\\PowerShell\\7\\pwsh.exe" -NoProfile -Command 'Get-Content ''my file.txt'''`), "Get-Content 'my file.txt'");
   assert.equal(innerCommand(`/bin/bash -lc 'git status'`), "git status");
+  assert.equal(innerCommand(`/bin/bash -lc "echo \\"it's \\$HOME\\""`), `echo "it's $HOME"`);
   assert.equal(innerCommand("ls"), "ls");
 
   const dir = path.resolve("/work");

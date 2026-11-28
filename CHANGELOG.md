@@ -5,6 +5,10 @@ versions follow [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+- Codex on Linux: every command asks Symbio, reads like `cat` and `ls` included (verified), so Symbio's rules apply there
+  as on Windows; the 0.41.0 note that safe commands may skip them was wrong. Commands are shown and checked without
+  Linux's shell around them, quotes included.
+
 ## [0.41.0]
 
 - **Codex as an agent runtime** ([#75](https://github.com/linkzy/symbio/issues/75)). OpenAI's Codex CLI, next to OpenCode,
