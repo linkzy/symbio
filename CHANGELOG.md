@@ -5,6 +5,8 @@ versions follow [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+## [0.41.0]
+
 - **Codex as an agent runtime** ([#75](https://github.com/linkzy/symbio/issues/75)). OpenAI's Codex CLI, next to OpenCode,
   GitHub Copilot CLI and Claude Code: install it from Settings → Agent runtimes (or the first run), sign in with your
   ChatGPT account (a free one works, with a monthly allowance) with a code, and pick it for a project or move a project

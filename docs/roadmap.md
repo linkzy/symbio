@@ -47,7 +47,7 @@ groups and the whole interface translatable, with a language per issue), then re
 1. ✅ **Claude Code as an agent runtime.** ([#74](https://github.com/linkzy/symbio/issues/74)) Done in 0.40.0: through
    the Claude Agent SDK, behind `AgentRuntime` like GitHub Copilot CLI, so people who pay for Claude can use Symbio without
    switching tools.
-2. ✅ **Codex as an agent runtime.** ([#75](https://github.com/linkzy/symbio/issues/75)) Done, next release: OpenAI's agent CLI, through
+2. ✅ **Codex as an agent runtime.** ([#75](https://github.com/linkzy/symbio/issues/75)) Done in 0.41.0: OpenAI's agent CLI, through
    `codex app-server` (the protocol VS Code's Codex extension uses), behind `AgentRuntime`: people with ChatGPT or an
    OpenAI API key can use Symbio without switching tools.
 3. **Which skills were used.** ([#63](https://github.com/linkzy/symbio/issues/63)) Loading a skill shows as a step in
@@ -132,6 +132,7 @@ Collected, not sorted or promised yet.
 
 Newest first; details per version in [CHANGELOG.md](../CHANGELOG.md).
 
+- **0.41.0** — Codex as a fourth agent runtime (#75): your ChatGPT account (a free one works) or an OpenAI API key, signed in from Settings with a code; agents can't read the runtimes' sign-ins.
 - **0.40.0** — Claude Code as a third agent runtime (#74): your Claude subscription, an API key, or Claude on Microsoft Foundry, Amazon Bedrock or Google Vertex AI; sign in from Settings; projects move to and from it like between the other runtimes.
 - **0.39.0** — Light by default: core offers how to start (go ahead, brainstorm, briefing, grilling) and goes ahead when nobody picks; specs, glossary and documentation only when the work needs them; a two-step New project with the free models chosen; OpenCode's free models need no account; OpenCode at 235 MB; saved secrets survive a restart on Linux without a desktop (#9); OpenCode 2.4's model list (#57); Help in About.
 - **0.38.0** — Symbio starts on a Windows without the Visual C++ runtime, and the Windows installer installs it; installer fixes for minimal Linux, zsh and `~/.bash_profile`; platform smoke tests on clean Windows and Linux; the installers served by the website (#71 done).
