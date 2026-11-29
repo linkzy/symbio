@@ -84,6 +84,7 @@ export function NotificationsSection() {
     if (channel === "webhook") return s.secrets["webhook.url"] ? null : t("notify.need.webhook");
     return s.email.host && s.email.to ? null : t("notify.need.email");
   };
+  const setQuiet = (patch: Partial<Draft["quiet"]>) => setDraft({ ...draft, quiet: { ...draft.quiet, ...patch } });
   const set = <C extends NotifyChannel>(channel: C, patch: Partial<Draft[C]>) => setDraft({ ...draft, [channel]: { ...draft[channel], ...patch } });
 
   async function save(from: NotifyChannel | null = null) {
@@ -249,6 +250,39 @@ export function NotificationsSection() {
             ))}
           </div>
           <span className="hint">{t("notify.kinds.hint")}</span>
+        </div>
+
+        <div className="field" data-testid="notify-quiet">
+          <span>{t("notify.quiet.title")}</span>
+          <label className="check small">
+            <input type="checkbox" checked={draft.quiet.on} onChange={(e) => setQuiet({ on: e.target.checked })} />
+            {t("notify.quiet.on")}
+          </label>
+          {draft.quiet.on && (
+            <>
+              <div className="field-row notify-quiet-times">
+                <label className="field">
+                  <span>{t("notify.quiet.from")}</span>
+                  <input type="time" value={draft.quiet.from} onChange={(e) => e.target.value && setQuiet({ from: e.target.value })} />
+                </label>
+                <label className="field">
+                  <span>{t("notify.quiet.to")}</span>
+                  <input type="time" value={draft.quiet.to} onChange={(e) => e.target.value && setQuiet({ to: e.target.value })} />
+                </label>
+              </div>
+              <div className="field">
+                <span>{t("notify.quiet.keep")}</span>
+                <div className="seg">
+                  {(["important", "none"] as const).map((keep) => (
+                    <button key={keep} className={draft.quiet.keep === keep ? "on" : ""} onClick={() => setQuiet({ keep })}>
+                      {t(`notify.quiet.keep.${keep}`)}
+                    </button>
+                  ))}
+                </div>
+              </div>
+            </>
+          )}
+          <span className="hint">{t("notify.quiet.hint")}</span>
         </div>
 
         {card(

@@ -48,6 +48,27 @@ export interface NotificationSettings {
   ntfy: { on: boolean; server: string; topic: string };
   webhook: { on: boolean };
   email: { on: boolean; host: string; port: number; secure: boolean; user: string; from: string; to: string };
+  quiet: QuietHours;
+}
+
+export interface QuietHours {
+  on: boolean;
+  from: string;
+  to: string;
+  keep: "important" | "none";
+}
+
+export const OUTSIDE_CHANNELS: Channel[] = CHANNELS.filter((c) => c !== "browser");
+
+const isClock = (v: unknown): v is string => typeof v === "string" && /^([01]\d|2[0-3]):[0-5]\d$/.test(v);
+const minutes = (clock: string) => Number(clock.slice(0, 2)) * 60 + Number(clock.slice(3, 5));
+
+export function inQuietHours(quiet: QuietHours, now: Date): boolean {
+  if (!quiet.on || !isClock(quiet.from) || !isClock(quiet.to) || quiet.from === quiet.to) return false;
+  const at = now.getHours() * 60 + now.getMinutes();
+  const from = minutes(quiet.from);
+  const to = minutes(quiet.to);
+  return from < to ? at >= from && at < to : at >= from || at < to;
 }
 
 /** The secrets each channel keeps in the vault (key: `notify:<channel>:<field>`). */
@@ -85,6 +106,7 @@ const defaults = (): NotificationSettings => ({
   ntfy: { on: false, server: "https://ntfy.sh", topic: "" },
   webhook: { on: false },
   email: { on: false, host: "", port: 587, secure: false, user: "", from: "", to: "" },
+  quiet: { on: false, from: "22:00", to: "07:00", keep: "important" },
 });
 
 const SEND_TIMEOUT_MS = 15_000;
@@ -118,6 +140,17 @@ function pickKinds(given: unknown): Partial<Record<NotifyKind, boolean>> {
   }
   return out;
 }
+function pickQuiet(base: QuietHours, given: unknown): QuietHours {
+  if (!given || typeof given !== "object") return base;
+  const g = given as Record<string, unknown>;
+  const quiet = {
+    on: typeof g.on === "boolean" ? g.on : base.on,
+    from: isClock(g.from) ? g.from : base.from,
+    to: isClock(g.to) ? g.to : base.to,
+    keep: g.keep === "important" || g.keep === "none" ? g.keep : base.keep,
+  };
+  return quiet.from === quiet.to ? { ...quiet, on: false } : quiet;
+}
 const str = (v: unknown, max = 500) => (typeof v === "string" ? v.trim().slice(0, max) : undefined);
 
 export class Notifications {
@@ -146,6 +179,7 @@ export class Notifications {
         ntfy: { ...base.ntfy, ...saved.ntfy },
         webhook: { ...base.webhook, ...saved.webhook },
         email: { ...base.email, ...saved.email },
+        quiet: pickQuiet(base.quiet, saved.quiet),
       };
       // Earlier versions took any text as the chat (people typed a message there): found again instead.
       if (this.settings.telegram.chatId && !isChatId(this.settings.telegram.chatId)) this.settings.telegram = { ...this.settings.telegram, chatId: "", chatName: "" };
@@ -175,6 +209,14 @@ export class Notifications {
     const next = structuredClone(this.settings);
     if (body?.detail === "full" || body?.detail === "short") next.detail = body.detail;
     if (body?.kinds && typeof body.kinds === "object") next.kinds = { ...next.kinds, ...pickKinds(body.kinds) };
+    if (body?.quiet && typeof body.quiet === "object") {
+      for (const field of ["from", "to"] as const) {
+        if (body.quiet[field] !== undefined && !isClock(body.quiet[field])) throw new Error("Quiet hours start and end at a time like 22:00.");
+      }
+      const quiet = pickQuiet(next.quiet, body.quiet);
+      if (quiet.from === quiet.to) throw new Error("Quiet hours need different start and end times.");
+      next.quiet = quiet;
+    }
     for (const channel of CHANNELS) {
       const given = body?.[channel];
       if (!given || typeof given !== "object") continue;
@@ -233,8 +275,8 @@ export class Notifications {
   }
 
   /** Sends to every channel that's on; one failing doesn't stop the others. */
-  async send(n: Notification): Promise<void> {
-    await Promise.all(CHANNELS.filter((c) => this.settings[c].on).map((c) => this.sendTo(c, n).catch(() => {})));
+  async send(n: Notification, channels: readonly Channel[] = CHANNELS): Promise<void> {
+    await Promise.all(CHANNELS.filter((c) => this.settings[c].on && channels.includes(c)).map((c) => this.sendTo(c, n).catch(() => {})));
   }
 
   /** A test message on one channel (whether it's on or not); throws what went wrong. */

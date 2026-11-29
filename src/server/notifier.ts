@@ -9,7 +9,7 @@
 // which can't be opened where notifications are read.
 
 import { bus, type UiEvent } from "./bus.js";
-import type { Notification, NotifyKind } from "./notifications.js";
+import { inQuietHours, OUTSIDE_CHANNELS, type Channel, type Notification, type NotifyKind, type QuietHours } from "./notifications.js";
 import type { Plan } from "./plan.js";
 import type { Question } from "./questions.js";
 import { BUDGET_PAUSED } from "./team/budget.js";
@@ -41,6 +41,9 @@ export interface NotifierOptions {
   minRunMs: number;
   /** Whether the human wants this kind of notification (Settings → Notifications). */
   wants: (kind: NotifyKind) => boolean;
+  quiet: () => QuietHours;
+  tickMs: number;
+  now: () => Date;
 }
 
 const DEFAULTS: NotifierOptions = {
@@ -48,6 +51,9 @@ const DEFAULTS: NotifierOptions = {
   quietMs: Number(process.env.SYMBIO_NOTIFY_QUIET_MS ?? 60_000),
   minRunMs: Number(process.env.SYMBIO_NOTIFY_MIN_RUN_MS ?? 3 * 60_000),
   wants: () => true,
+  quiet: () => ({ on: false, from: "22:00", to: "07:00", keep: "important" }),
+  tickMs: Number(process.env.SYMBIO_NOTIFY_TICK_MS ?? 60_000),
+  now: () => new Date(),
 };
 
 const MAX_BODY = 600;
@@ -96,6 +102,8 @@ export class Notifier {
   private queues = new Map<string, { items: NotifyItem[]; timer: NodeJS.Timeout }>();
   private doneTasks = new Map<string, Set<string>>();
   private runs = new Map<string, Run>();
+  private held = new Map<string, NotifyItem[]>();
+  private tick?: NodeJS.Timeout;
   // One event at a time, in order: looking a question up mustn't let a later event overtake it.
   private chain: Promise<void> = Promise.resolve();
   private listener = (e: UiEvent) => {
@@ -106,7 +114,7 @@ export class Notifier {
 
   constructor(
     private readonly host: NotifierHost,
-    private readonly send: (n: Notification) => Promise<void>,
+    private readonly send: (n: Notification, channels?: readonly Channel[]) => Promise<void>,
     private readonly detail: () => "full" | "short",
     opts: Partial<NotifierOptions> = {},
   ) {
@@ -117,10 +125,14 @@ export class Notifier {
   async start() {
     for (const project of this.host.projects()) await this.knownDone(project);
     bus.on("ui", this.listener);
+    this.tick = setInterval(() => void this.release(), this.opts.tickMs);
+    this.tick.unref();
   }
 
   stop() {
     bus.off("ui", this.listener);
+    clearInterval(this.tick);
+    this.held.clear();
     for (const q of this.queues.values()) clearTimeout(q.timer);
     for (const r of this.runs.values()) clearTimeout(r.timer);
     this.queues.clear();
@@ -305,10 +317,38 @@ export class Notifier {
     this.queues.delete(projectId);
     const project = this.host.project(projectId);
     if (!queue || !project) return;
-    const level: NotifyLevel = project.notify ?? "all";
-    const items = level === "off" ? [] : level === "important" ? queue.items.filter((i) => i.important) : queue.items;
+    const items = this.chosen(project, queue.items);
     if (!items.length) return;
-    await this.send(compose(project, items, this.detail())).catch((err) => console.error("[notifier]", err.message));
+    const quiet = this.opts.quiet();
+    if (!inQuietHours(quiet, this.opts.now())) {
+      await this.send(compose(project, items, this.detail())).catch((err) => console.error("[notifier]", err.message));
+      return;
+    }
+    const passing = quiet.keep === "important" ? items.filter((i) => i.important) : [];
+    const holding = items.filter((i) => !passing.includes(i));
+    const held = this.held.get(projectId) ?? [];
+    for (const item of holding) if (!held.some((i) => i.key === item.key)) held.push(item);
+    if (held.length) this.held.set(projectId, held);
+    await this.send(compose(project, items, this.detail()), ["browser"]).catch((err) => console.error("[notifier]", err.message));
+    if (passing.length) await this.send(compose(project, passing, this.detail()), OUTSIDE_CHANNELS).catch((err) => console.error("[notifier]", err.message));
+  }
+
+  private chosen(project: Project, items: NotifyItem[]): NotifyItem[] {
+    const level: NotifyLevel = project.notify ?? "all";
+    return level === "off" ? [] : level === "important" ? items.filter((i) => i.important) : items;
+  }
+
+  async release() {
+    if (!this.held.size || inQuietHours(this.opts.quiet(), this.opts.now())) return;
+    const held = [...this.held];
+    this.held.clear();
+    for (const [projectId, items] of held) {
+      const project = this.host.project(projectId);
+      if (!project) continue;
+      const still = this.chosen(project, items.filter((i) => this.opts.wants(i.kind)));
+      if (!still.length) continue;
+      await this.send(compose(project, still, this.detail()), OUTSIDE_CHANNELS).catch((err) => console.error("[notifier]", err.message));
+    }
   }
 }
 
