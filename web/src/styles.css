@@ -1204,8 +1204,8 @@ body.resizing iframe { pointer-events: none; }
 .machine-section-title:has(.machine-filter) { display: flex; align-items: center; gap: 8px; }
 .machine-filter { width: auto; max-width: 220px; padding: 3px 6px; font-size: 12px; text-transform: none; letter-spacing: 0; font-weight: 400; }
 .machine-command { display: block; margin-top: 4px; font-size: 11px; color: var(--text-2); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-.machine-hold { align-items: flex-start; gap: 8px; }
-.machine-hold .hint { display: block; margin-top: 2px; }
+.machine-hold, .running-keep { align-items: flex-start; gap: 8px; }
+.machine-hold .hint, .running-keep .hint { display: block; margin-top: 2px; }
 
 /* Connection approvals (Inbox.tsx): approving for a while or for commands like this; Approve all. */
 .inbox-widen { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; margin-top: 6px; }
@@ -1276,4 +1276,6 @@ body.resizing iframe { pointer-events: none; }
 .choice-wrap.unavailable > .choice { border: none; cursor: default; opacity: 0.6; }
 .choice-wrap.unavailable > .choice:hover { border-color: transparent; }
 .choice-wrap .no-git { display: flex; flex-direction: column; align-items: flex-start; gap: 8px; padding: 10px 12px; border-top: 1px solid var(--border); font-size: 13px; }
-
+/* Settings → This computer, after Turn off Symbio: the page says it's off. */
+.symbio-off { position: fixed; inset: 0; z-index: 100; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 10px; background: var(--bg); color: var(--text); text-align: center; padding: 24px; }
+.symbio-off p { color: var(--text-2); max-width: 460px; }

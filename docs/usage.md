@@ -58,6 +58,10 @@ on your computer, including the agents, from using Symbio's API behind your back
 |---|---|
 | `sym` | Start Symbio in the background and open it (or just open it, if it's running). Closing the terminal doesn't stop it. |
 | `sym stop` | Stop Symbio. Agents that were working pick up where they left off on the next start. |
+
+Closing Symbio's last window turns it off too, about two minutes later, once nothing is working:
+agents that are working finish first, and scheduled work or remote access keep it on. Settings →
+This computer → *Running Symbio* keeps it running in the background instead, and turns it off now.
 | `sym status` | Whether it's running, the agent runtimes' state, and each project's agents. |
 | `sym open` | Open Symbio in the browser. |
 | `sym logs` | The last lines of the log (`~/.symbio/logs/symbio.log`). |

@@ -1,5 +1,6 @@
 import { serve } from "@hono/node-server";
 import { MachineMonitor } from "./machine.js";
+import { AutoStop } from "./autostop.js";
 import { stopRunningChecks } from "./checks.js";
 import { Hono } from "hono";
 import { promises as fs, existsSync, readFileSync } from "node:fs";
@@ -26,7 +27,7 @@ import { Team } from "./team.js";
 import { removeOrphanWorkspaces } from "./workspaces.js";
 import { packageRoot, QUIET_MS, SelfUpdate, type UpdateMode } from "./self-update.js";
 import { labeledBackup } from "./housekeeping.js";
-import { CHANNELS, Notifications, type Channel } from "./notifications.js";
+import { CHANNELS, Notifications, OUTSIDE_CHANNELS, type Channel } from "./notifications.js";
 import { Notifier } from "./notifier.js";
 
 // Background work (timers, event handlers) must never take the whole app down: an error there
@@ -321,8 +322,36 @@ const installer = new RuntimeInstaller();
   team.startWatchdog();
   machine.start();
   updates.start();
+  // Off when its last window closes, unless something needs it on (autostop.ts).
+  const autostop = new AutoStop({
+    busy: () => {
+      for (const p of store.list()) {
+        const working = p.agents.find((a) => a.status === "busy" || a.status === "stuck");
+        if (working) return `${working.name} in ${p.name} is working`;
+      }
+      return null;
+    },
+    scheduled: async () => {
+      for (const p of store.list()) {
+        const jobs = (await team.schedules.store(p).catch(() => null))?.jobs ?? [];
+        if (jobs.some((j) => j.state === "active" && j.nextRun !== null)) return true;
+      }
+      return false;
+    },
+    remoteActive: () => remote.active,
+    keepRunning: () => machine.state().settings.keepRunning,
+    tell: (text) => {
+      console.log(text);
+      void notifications.send({ id: `autostop-${Date.now()}`, projectId: "", title: "Symbio", body: text, important: false, at: Date.now() }, OUTSIDE_CHANNELS);
+    },
+    shutdown: async () => {
+      await shutdown?.();
+    },
+  });
+  autostop.start();
 
   shutdown = async () => {
+    autostop.stop();
     remote.stop("Symbio stopped");
     team.shuttingDown = true;
     team.stopWatchdog();

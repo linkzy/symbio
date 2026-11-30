@@ -28,6 +28,8 @@ export interface Symbio {
   folder(name: string): string;
   /** Symbio's output so far, for failure messages. */
   output(): string;
+  /** Whether its process has ended (it turned itself off, or crashed). */
+  exited(): boolean;
   stop(): Promise<void>;
 }
 
@@ -64,6 +66,8 @@ export async function startSymbio(env: Record<string, string> = {}): Promise<Sym
       ["CLAUDE_CODE_USE_FOUNDRY", "CLAUDE_CODE_USE_BEDROCK", "CLAUDE_CODE_USE_VERTEX", "ANTHROPIC_API_KEY", "OPENAI_API_KEY", "COPILOT_GITHUB_TOKEN", "GH_TOKEN", "GITHUB_TOKEN", "CODEX_HOME"].map((k) => [k, ""]),
     ),
     SYMBIO_NO_OPEN: "1",
+    // Tests open and close pages all the time: Symbio mustn't turn off between them (autostop.test.ts turns it on).
+    SYMBIO_AUTOSTOP: "off",
     // Keeps the vault's test entries apart from real credentials.
     SYMBIO_KEYRING_SERVICE: `symbio-e2e-${port}`,
     ...env,
@@ -118,6 +122,7 @@ export async function startSymbio(env: Record<string, string> = {}): Promise<Sym
       return dir;
     },
     output: () => log,
+    exited: () => proc.exitCode !== null,
     async stop() {
       await call("POST", "/shutdown").catch(() => {});
       await new Promise((r) => setTimeout(r, 500));

@@ -5,6 +5,11 @@ versions follow [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+- **Symbio turns off when you close it** ([#82](https://github.com/linkzy/symbio/issues/82)). About two minutes after its
+  last window closes, once nothing is working: agents that are working finish first (and you're told it stays on until
+  then), and scheduled work or remote access keep it on. Settings → This computer → *Running Symbio* keeps it running in
+  the background instead, and has a *Turn off Symbio* button. No more `sym stop` to remember.
+
 - **Choosing a project folder on Windows opens only the folder dialog** ([#81](https://github.com/linkzy/symbio/issues/81)),
   in front and ready to type in, without the PowerShell window that came with it.
 

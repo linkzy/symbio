@@ -5,6 +5,7 @@ import { streamSSE } from "hono/streaming";
 import { bus, type UiEvent } from "./bus.js";
 import type { OpencodeRuntime } from "./opencode/runtime.js";
 import { runtimeOf, type AgentRuntime, type RuntimeKind } from "./runtime/types.js";
+import { pages } from "./autostop.js";
 import { computerAccount } from "./runtime/accounts.js";
 import { computerVersion, findOnPath, hasInstalledCopy, isInstalled, knownVersion, locate, NotInstalledError, RUNTIME_PACKAGES, RuntimeInstaller, sdkCopy, testedVersion } from "./runtime/install.js";
 import { loadRuntimeSettings, setFromComputer } from "./runtime/settings.js";
@@ -437,9 +438,11 @@ export function createApi(store: Store, runtime: OpencodeRuntime, team: Team, co
     }
   });
   api.put("/machine/settings", async (c) => {
-    const body = await c.req.json<{ holdTurns?: boolean }>();
-    if (typeof body.holdTurns !== "boolean") return c.json({ error: "holdTurns (true/false) is required" }, 400);
-    await machineOf().setSettings({ holdTurns: body.holdTurns });
+    const body = await c.req.json<{ holdTurns?: boolean; keepRunning?: boolean }>();
+    if (typeof body.holdTurns !== "boolean" && typeof body.keepRunning !== "boolean") {
+      return c.json({ error: "holdTurns or keepRunning (true/false) is required" }, 400);
+    }
+    await machineOf().setSettings({ holdTurns: body.holdTurns, keepRunning: body.keepRunning });
     return c.json(machineOf().state());
   });
 
@@ -1679,9 +1682,12 @@ export function createApi(store: Store, runtime: OpencodeRuntime, team: Team, co
       send({ type: "runtime", ...runtimeInfo() });
       bus.on("ui", send);
       const stopWatching = onAnyRuntimeState(() => send({ type: "runtime", ...runtimeInfo() }));
+      // A page is open while its stream is (autostop.ts turns Symbio off when none is).
+      const closed = pages.opened();
       stream.onAbort(() => {
         bus.off("ui", send);
         stopWatching();
+        closed();
       });
       while (!stream.aborted) {
         await stream.sleep(15_000);
@@ -1693,6 +1699,7 @@ export function createApi(store: Store, runtime: OpencodeRuntime, team: Team, co
   // The same events by long polling, for connections that can't hold a stream open (e.g. remote
   // access through a Cloudflare quick tunnel). Waits up to 25 s for something new.
   api.get("/events/poll", async (c) => {
+    pages.polled();
     const after = Number(c.req.query("after"));
     if (!c.req.query("after") || !Number.isFinite(after)) {
       return c.json({ seq: bus.lastSeq, events: [{ type: "runtime", ...runtimeInfo() }], gap: false });

@@ -10,6 +10,7 @@ import { AppearanceSection } from "./Appearance";
 import { RuntimesSection, useRuntimes } from "./Runtimes";
 import { CostsSection, PricesSection } from "./Usage";
 import { RemoteSection } from "./Remote";
+import { RunningSection } from "./Running";
 import { UpdatesSection } from "./Updates";
 import { NotificationsSection } from "./Notifications";
 import { FeedbackSection } from "./Feedback";
@@ -212,6 +213,7 @@ export function Settings() {
 
       {group === "computer" && (
         <>
+          <RunningSection />
           <RemoteSection />
           <UpdatesSection />
           <AppearanceSection />

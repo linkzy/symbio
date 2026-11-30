@@ -399,7 +399,7 @@ export interface MachineLoad {
   overloaded: boolean;
   since: number | null;
   holding: boolean;
-  settings: { holdTurns: boolean };
+  settings: { holdTurns: boolean; keepRunning: boolean };
 }
 
 /** A program an agent started (anything under a runtime's shells). */
@@ -1007,7 +1007,9 @@ export const api = {
   machine: () => call<MachineLoad>("GET", "/machine"),
   machinePrograms: () => call<AgentProgram[]>("GET", "/machine/processes"),
   stopProgram: (pid: number) => call<{ ok: true }>("POST", `/machine/processes/${pid}/stop`),
-  machineSettings: (settings: { holdTurns: boolean }) => call<MachineLoad>("PUT", "/machine/settings", settings),
+  machineSettings: (settings: { holdTurns?: boolean; keepRunning?: boolean }) => call<MachineLoad>("PUT", "/machine/settings", settings),
+  /** Turns Symbio off (as `sym stop`): agents are left as they are and resumed on the next start. */
+  shutdown: () => call<{ ok: true }>("POST", "/shutdown"),
   setAgentEffort: (projectId: string, agentId: string, level: string | null) =>
     call<Agent>("POST", `/projects/${projectId}/agents/${agentId}/effort`, { level }),
   pinAgentModel: (projectId: string, agentId: string, pinned: boolean) =>

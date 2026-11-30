@@ -30,6 +30,9 @@ All optional, set as environment variables:
 | `SYMBIO_NOTIFY_GROUP_MS` | `20000` | How long notifications gather what happens together before sending it as one message |
 | `SYMBIO_NOTIFY_QUIET_MS` | `60000` | How long no agent works before the team counts as stopped (a notification) |
 | `SYMBIO_NOTIFY_MIN_RUN_MS` | `180000` | Shorter stretches of work (a quick reply) don't count as the team stopping |
+| `SYMBIO_AUTOSTOP` | | `off`: don't turn off when the last window closes (the end-to-end tests) |
+| `SYMBIO_AUTOSTOP_GRACE_MS` | `90000` | How long after the last window closes Symbio turns off (when nothing is working) |
+| `SYMBIO_AUTOSTOP_TICK_MS` | `15000` | How often that's checked |
 | `SYMBIO_NOTIFY_TICK_MS` | `60000` | How often quiet hours are checked: when they end (or are turned off), what was held is sent |
 
 ## Where your data lives
@@ -51,7 +54,7 @@ All optional, set as environment variables:
 | `~/.symbio/ui-token` | The key that unlocks the UI (it's in the link Symbio opens) |
 | `~/.symbio/logs/symbio.log` | Symbio's log when started in the background (`sym logs`); `update.log` next to it for updates |
 | `~/.symbio/updates.json` | Your update setting (automatic, tell me, off), and the anonymous install id sent with update checks (`false` when turned off) |
-| `~/.symbio/machine.json` | What happens when the computer is overloaded |
+| `~/.symbio/machine.json` | What happens when the computer is overloaded, and whether Symbio keeps running in the background when its window closes (`keepRunning`) |
 | `<project>/.symbio/` | Project state: agents and settings (`project.json`, including its checks), plan, message log, shared assets, questions and briefings, files agents shared, and the files attached in chats (`attachments/`) — git-ignored automatically |
 | `<project>/AGENTS.md`, `<project>/docs/` | Project documentation for agents (unless you chose *private*), `docs/glossary.md` (the project's glossary), `docs/specs/` (features' specs, from briefings), and `docs/rules.json` if the rules register is on |
 | The runtime's own storage | The conversations themselves: each agent is a session of its runtime. OpenCode keeps them in its database (open one with `opencode -s <session-id>`); GitHub Copilot CLI in `~/.symbio/copilot/`. |

@@ -249,6 +249,8 @@ export interface MachineLoad {
 export interface MachineSettings {
   /** While overloaded, hold new agent turns (messages between agents wait) until it recovers. */
   holdTurns: boolean;
+  /** Keep Symbio running in the background when its last window closes (autostop.ts). */
+  keepRunning: boolean;
 }
 
 export interface AgentProcess {
@@ -315,7 +317,7 @@ export class MachineMonitor extends EventEmitter<{ changed: [MachineLoad]; overl
   private samples: { at: number; cpu: number; free: number }[] = [];
   private lastCpu = cpuTimes();
   private overloadedSince: number | null = null;
-  settings: MachineSettings = { holdTurns: false };
+  settings: MachineSettings = { holdTurns: false, keepRunning: false };
   /** pid → start time of every agent process seen, so ones whose parent exited are still recognized. */
   private known = new Map<number, number>();
   private lastListing = new Map<number, { cpuTime: number; at: number }>();
@@ -343,11 +345,12 @@ export class MachineMonitor extends EventEmitter<{ changed: [MachineLoad]; overl
 
   async load() {
     const saved = JSON.parse(await fs.readFile(this.settingsFile, "utf8").catch(() => "{}"));
-    this.settings = { holdTurns: saved.holdTurns === true };
+    this.settings = { holdTurns: saved.holdTurns === true, keepRunning: saved.keepRunning === true };
   }
 
   async setSettings(next: Partial<MachineSettings>) {
     if (typeof next.holdTurns === "boolean") this.settings.holdTurns = next.holdTurns;
+    if (typeof next.keepRunning === "boolean") this.settings.keepRunning = next.keepRunning;
     await writeFileAtomic(this.settingsFile, JSON.stringify(this.settings, null, 2));
     this.emit("changed", this.state());
   }
