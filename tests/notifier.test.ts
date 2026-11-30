@@ -6,7 +6,7 @@ import os from "node:os";
 import path from "node:path";
 import { bus } from "../src/server/bus.js";
 import { compose, Notifier } from "../src/server/notifier.js";
-import { Notifications, type Notification } from "../src/server/notifications.js";
+import { inQuietHours, Notifications, type Channel, type Notification, type QuietHours } from "../src/server/notifications.js";
 import type { Plan, Task } from "../src/server/plan.js";
 import type { Question } from "../src/server/questions.js";
 import type { Agent, LoggedMessage, Project } from "../src/server/store.js";
@@ -22,7 +22,9 @@ async function until(check: () => boolean, ms = 3000) {
   await wait(120); // and a moment more, so an extra notification would show up too
 }
 
-function setup(opts: { minRunMs?: number; tasks?: Partial<Task>[]; questions?: Partial<Question>[]; wants?: (kind: string) => boolean } = {}) {
+function setup(
+  opts: { minRunMs?: number; tasks?: Partial<Task>[]; questions?: Partial<Question>[]; wants?: (kind: string) => boolean; quiet?: () => QuietHours; now?: () => Date } = {},
+) {
   const agent = { id: "a1", name: "core", status: "idle" } as Agent;
   const project = { id: "p1", name: "My site", agents: [agent] } as unknown as Project;
   const plan: Plan = {
@@ -34,6 +36,7 @@ function setup(opts: { minRunMs?: number; tasks?: Partial<Task>[]; questions?: P
     updatedAt: 0,
   };
   const sent: Notification[] = [];
+  const routes: { n: Notification; channels?: readonly Channel[] }[] = [];
   const notifier = new Notifier(
     {
       project: (id) => (id === project.id ? project : undefined),
@@ -41,9 +44,20 @@ function setup(opts: { minRunMs?: number; tasks?: Partial<Task>[]; questions?: P
       plan: async () => plan,
       question: async (_p, id) => (opts.questions ?? []).find((q) => q.id === id) as Question | undefined,
     },
-    async (n) => void sent.push(n),
+    async (n, channels) => {
+      sent.push(n);
+      routes.push({ n, channels });
+    },
     () => "full",
-    { groupMs: 40, quietMs: 40, minRunMs: opts.minRunMs ?? 0, ...(opts.wants ? { wants: opts.wants } : {}) },
+    {
+      groupMs: 40,
+      quietMs: 40,
+      minRunMs: opts.minRunMs ?? 0,
+      tickMs: 20,
+      ...(opts.wants ? { wants: opts.wants } : {}),
+      ...(opts.quiet ? { quiet: opts.quiet } : {}),
+      ...(opts.now ? { now: opts.now } : {}),
+    },
   );
   const log = (m: Partial<LoggedMessage>) =>
     bus.publish({ type: "message", projectId: project.id, message: { id: `m${Math.random()}`, time: Date.now(), from: agent.id, to: "human", kind: "chat", text: "", ...m } });
@@ -51,7 +65,7 @@ function setup(opts: { minRunMs?: number; tasks?: Partial<Task>[]; questions?: P
     agent.status = s;
     bus.publish({ type: "agent.status", projectId: project.id, agentId: agent.id, status: s });
   };
-  return { project, plan, sent, notifier, log, status };
+  return { project, plan, sent, routes, notifier, log, status };
 }
 
 test("what happens together goes out as one notification, what waits on the human first", async () => {
@@ -307,6 +321,141 @@ test("telegram: the chat is found, not typed; one the bot can't reach says which
     assert.equal((await notifications.view()).telegram.chatId, "42");
   } finally {
     delete process.env.SYMBIO_TELEGRAM_API;
+    server.close();
+  }
+});
+
+const at = (clock: string) => new Date(`2026-03-10T${clock}:00`);
+const night = (keep: QuietHours["keep"] = "important"): QuietHours => ({ on: true, from: "22:00", to: "07:00", keep });
+
+test("quiet hours: a same-day window and one across midnight, by the clock", () => {
+  const day: QuietHours = { on: true, from: "12:00", to: "14:00", keep: "important" };
+  assert.equal(inQuietHours(day, at("11:59")), false);
+  assert.equal(inQuietHours(day, at("12:00")), true);
+  assert.equal(inQuietHours(day, at("13:59")), true);
+  assert.equal(inQuietHours(day, at("14:00")), false);
+  assert.equal(inQuietHours(night(), at("21:59")), false);
+  assert.equal(inQuietHours(night(), at("22:00")), true);
+  assert.equal(inQuietHours(night(), at("03:00")), true);
+  assert.equal(inQuietHours(night(), at("07:00")), false);
+  assert.equal(inQuietHours({ ...night(), on: false }, at("03:00")), false);
+  assert.equal(inQuietHours({ ...night(), to: "22:00" }, at("22:30")), false);
+});
+
+test("quiet hours, keep important: a question goes out, a task done waits for the morning as one grouped message", async () => {
+  let now = at("23:00");
+  const { plan, project, routes, notifier, log } = setup({
+    questions: [{ id: "Q1", question: "Which font for the titles?", blocking: true }],
+    tasks: [
+      { id: "T1", status: "in-progress", title: "The form" },
+      { id: "T2", status: "todo", title: "The map" },
+    ],
+    quiet: () => night(),
+    now: () => now,
+  });
+  await notifier.start();
+  try {
+    log({ kind: "question", text: "Q1: Which font for the titles?" });
+    plan.tasks[0].status = "done";
+    bus.publish({ type: "plan.updated", projectId: project.id });
+    await until(() => routes.length >= 2);
+    assert.equal(routes.length, 2);
+    const browser = routes.find((r) => r.channels?.includes("browser"))!;
+    assert.deepEqual(browser.channels, ["browser"]);
+    assert.equal(browser.n.title, "My site: needs you (2)", "the browser gets everything, as always");
+    const outside = routes.find((r) => !r.channels?.includes("browser"))!;
+    assert.equal(outside.n.title, "My site: core asks");
+    await wait(80);
+    assert.equal(routes.length, 2, "the task done is held while it's quiet");
+
+    now = at("07:00");
+    await until(() => routes.length >= 3);
+    assert.equal(routes.length, 3);
+    assert.equal(routes[2].n.title, "My site: T1 done");
+    assert.ok(!routes[2].channels?.includes("browser"), "the browser isn't told twice");
+    await wait(80);
+    assert.equal(routes.length, 3, "what was held goes out once");
+  } finally {
+    notifier.stop();
+  }
+});
+
+test("quiet hours, keep none: nothing goes outside the browser; held items go out as one message at the end", async () => {
+  let now = at("23:00");
+  const { routes, notifier, log } = setup({
+    questions: [{ id: "Q1", question: "Which font for the titles?", blocking: true }],
+    quiet: () => night("none"),
+    now: () => now,
+  });
+  await notifier.start();
+  try {
+    log({ kind: "question", text: "Q1: Which font for the titles?" });
+    await until(() => routes.length >= 1);
+    log({ kind: "approval", text: "Deploy to production" });
+    await until(() => routes.length >= 2);
+    await wait(80);
+    assert.equal(routes.length, 2);
+    assert.ok(routes.every((r) => r.channels?.length === 1 && r.channels[0] === "browser"));
+
+    now = at("08:15");
+    await until(() => routes.length >= 3);
+    assert.equal(routes.length, 3);
+    assert.equal(routes[2].n.title, "My site: needs you (2)");
+    assert.deepEqual(routes[2].n.body.split("\n"), ["• core asks: Which font for the titles?", "• core wants to use a connection: Deploy to production"]);
+  } finally {
+    notifier.stop();
+  }
+});
+
+test("quiet hours: turning them off releases what's held on the next tick", async () => {
+  let quiet = night("none");
+  const { routes, notifier, log } = setup({ quiet: () => quiet, now: () => at("02:00") });
+  await notifier.start();
+  try {
+    log({ kind: "alert", text: "core can't continue" });
+    await until(() => routes.length >= 1);
+    await wait(80);
+    assert.equal(routes.length, 1);
+    quiet = { ...quiet, on: false };
+    await until(() => routes.length >= 2);
+    assert.equal(routes.length, 2);
+    assert.equal(routes[1].n.title, "My site: Symbio needs you");
+  } finally {
+    notifier.stop();
+  }
+});
+
+test("quiet hours settings: saved and loaded, a bad time or the same start and end refused, channels picked on send", async () => {
+  const received: string[] = [];
+  const server = createServer((req, res) => {
+    received.push(req.url!);
+    req.resume();
+    req.on("end", () => res.end("ok"));
+  });
+  await new Promise<void>((r) => server.listen(0, "127.0.0.1", r));
+  const base = `http://127.0.0.1:${(server.address() as { port: number }).port}`;
+  const dir = mkdtempSync(path.join(os.tmpdir(), "symbio-notify-"));
+  try {
+    const notifications = new Notifications(dir, fakeVault() as any);
+    await notifications.load();
+    assert.deepEqual(notifications.current.quiet, { on: false, from: "22:00", to: "07:00", keep: "important" });
+    await assert.rejects(notifications.update({ quiet: { from: "25:00" } }), /like 22:00/);
+    await assert.rejects(notifications.update({ quiet: { on: true, from: "07:00" } }), /different start and end/);
+    const view = await notifications.update({ quiet: { on: true, from: "23:30", keep: "none" }, webhook: { on: true, url: `${base}/hook` } });
+    assert.deepEqual(view.quiet, { on: true, from: "23:30", to: "07:00", keep: "none" });
+
+    const again = new Notifications(dir, fakeVault() as any);
+    await again.load();
+    assert.deepEqual(again.current.quiet, view.quiet);
+    writeFileSync(path.join(dir, "notifications.json"), JSON.stringify({ quiet: { on: true, from: "nope", to: 7 } }));
+    await again.load();
+    assert.deepEqual(again.current.quiet, { on: true, from: "22:00", to: "07:00", keep: "important" }, "what doesn't read as a time gets its default");
+
+    await notifications.send({ id: "n1", projectId: "p1", title: "x", body: "", important: false, at: 1 }, ["browser"]);
+    assert.deepEqual(received, []);
+    await notifications.send({ id: "n2", projectId: "p1", title: "x", body: "", important: false, at: 2 }, ["webhook"]);
+    assert.deepEqual(received, ["/hook"]);
+  } finally {
     server.close();
   }
 });

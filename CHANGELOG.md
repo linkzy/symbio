@@ -5,6 +5,11 @@ versions follow [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+- **Quiet hours for notifications** ([#66](https://github.com/linkzy/symbio/issues/66)). Settings → Notifications has a
+  window in your computer's time (22:00 to 07:00 unless you change it, across midnight is fine). During it, Telegram,
+  ntfy, the webhook and e-mail get only what waits on you, or nothing; the rest is held and goes out as one message per
+  project when the window ends or quiet hours are turned off. The browser still shows everything. What's held lives in
+  memory, so a restart during quiet hours drops it (Messages still has it).
 - **Use the agent runtime you already have** ([#78](https://github.com/linkzy/symbio/issues/78)). The first run starts with the runtimes found on your computer (OpenCode,
   GitHub Copilot CLI, Claude Code, Codex), shows the account each one is set up with, and uses the one you pick as it is:
   your sign-in, your providers (Copilot's own models on Azure AI Foundry, Claude on Microsoft Foundry…), nothing big to

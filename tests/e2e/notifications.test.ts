@@ -151,3 +151,29 @@ test("the kinds of notification: what needs you and what got finished on, routin
   });
   assert.deepEqual((page as any).errors, []);
 });
+
+test("quiet hours: turned on with a window and what still goes out, saved; the same start and end refused", async () => {
+  const { page } = await openPage(symbio);
+  await page.goto(`${symbio.base}/#/settings/notifications`);
+  const quiet = page.locator('[data-testid="notify-quiet"]');
+  const section = page.locator("#notifications");
+  await quiet.getByRole("checkbox", { name: "Hold notifications during quiet hours" }).check();
+  const times = quiet.locator('input[type="time"]');
+  assert.equal(await times.nth(0).inputValue(), "22:00");
+  assert.equal(await times.nth(1).inputValue(), "07:00");
+  await times.nth(1).fill("22:00");
+  await section.getByRole("button", { name: "Save", exact: true }).click();
+  await section.locator(".error", { hasText: "different start and end" }).waitFor();
+  await times.nth(0).fill("23:30");
+  await times.nth(1).fill("06:45");
+  await quiet.getByRole("button", { name: "Nothing" }).click();
+  await section.getByRole("button", { name: "Save", exact: true }).click();
+  await until("quiet hours to be saved", async () => {
+    const q = (await symbio.call("GET", "/notifications")).quiet;
+    return q.on === true && q.from === "23:30" && q.to === "06:45" && q.keep === "none";
+  });
+  await page.reload();
+  await quiet.locator('input[type="time"]').first().waitFor();
+  assert.equal(await quiet.locator('input[type="time"]').nth(0).inputValue(), "23:30");
+  assert.deepEqual((page as any).errors, []);
+});

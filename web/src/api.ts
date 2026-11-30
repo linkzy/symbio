@@ -574,6 +574,7 @@ export interface NotificationSettings {
   ntfy: { on: boolean; server: string; topic: string };
   webhook: { on: boolean };
   email: { on: boolean; host: string; port: number; secure: boolean; user: string; from: string; to: string };
+  quiet: { on: boolean; from: string; to: string; keep: "important" | "none" };
   /** Which secrets are set ("telegram.token", "webhook.url"…): their values never come back. */
   secrets: Record<string, boolean>;
   /** Why stored secrets can't be read (the settings still load). */

@@ -30,6 +30,7 @@ All optional, set as environment variables:
 | `SYMBIO_NOTIFY_GROUP_MS` | `20000` | How long notifications gather what happens together before sending it as one message |
 | `SYMBIO_NOTIFY_QUIET_MS` | `60000` | How long no agent works before the team counts as stopped (a notification) |
 | `SYMBIO_NOTIFY_MIN_RUN_MS` | `180000` | Shorter stretches of work (a quick reply) don't count as the team stopping |
+| `SYMBIO_NOTIFY_TICK_MS` | `60000` | How often quiet hours are checked: when they end (or are turned off), what was held is sent |
 
 ## Where your data lives
 
@@ -40,7 +41,7 @@ All optional, set as environment variables:
 | `~/.symbio/skills/` | Your skills (one folder with a `SKILL.md` each), added in Settings → Skills |
 | `~/.symbio/connections.json` | Connection settings (no secrets) |
 | `~/.symbio/secrets.enc` | Connection secrets and notification tokens (Telegram, ntfy, the webhook address, the e-mail password), encrypted with a key kept in your OS credential store |
-| `~/.symbio/notifications.json` | Where notifications go, which kinds are sent, and what they say (no secrets) |
+| `~/.symbio/notifications.json` | Where notifications go, which kinds are sent, what they say, and quiet hours (`quiet`: `on`, `from`, `to` as `HH:MM`, `keep`: `important` or `none`) (no secrets) |
 | `~/.symbio/worktrees/` | Helpers' working copies |
 | `~/.symbio/runtimes/` | The agent runtimes you installed from Symbio |
 | `~/.symbio/copilot/` | GitHub Copilot CLI's sessions for Symbio's agents (kept apart from your own Copilot history) |

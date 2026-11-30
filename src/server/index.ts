@@ -125,9 +125,9 @@ const installer = new RuntimeInstaller();
       plan: async (project) => (await team.plan(project)).plan,
       question: async (project, id) => (await team.questions.store(project)).questions.find((q) => q.id === id),
     },
-    (n) => notifications.send(n),
+    (n, channels) => notifications.send(n, channels),
     () => notifications.current.detail,
-    { wants: (kind) => notifications.current.kinds[kind] !== false },
+    { wants: (kind) => notifications.current.kinds[kind] !== false, quiet: () => notifications.current.quiet },
   );
   await notifier.start();
   // Agents that were working when Symbio last went down (crash, killed, machine off)

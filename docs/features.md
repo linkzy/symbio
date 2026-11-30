@@ -32,7 +32,9 @@
   kinds (each task done, core's own decisions and other routine news are off unless you turn them
   on); shared files never notify. Messages are short and plain: links show as their words and files
   by name. What happens close together arrives as one message. Each project sends everything, only
-  what needs you, or nothing.
+  what needs you, or nothing. Quiet hours (in your computer's time) hold the rest for Telegram, ntfy,
+  the webhook and e-mail, letting through only what waits on you (or nothing), and send what was held
+  as one message per project when they end; the browser still shows everything.
 - **Questions in one list, not lost in the chat.** When the team needs a decision from you, it goes
   to your open questions (numbered, with context and suggested answers). Answer several at once
   when you have a moment; each agent gets its answers, and the same question isn't asked twice.
