@@ -32,6 +32,8 @@ export interface RuntimePackage {
   npm: string;
   /** About how much disk the install takes. */
   sizeMB: number;
+  /** About how much npm downloads for it (measured: what lands in its cache), for the progress bar. */
+  downloadMB: number;
   /** Where the runtime starts, inside an installed package folder (node_modules/<npm>). */
   entry(packageDir: string): string | null;
   /** Removes what the install left that the runtime doesn't need (node_modules, once it's in place). */
@@ -44,7 +46,7 @@ export interface RuntimePackage {
    * Driven through an SDK (Copilot, Claude Code): with the computer's copy, Symbio still needs the
    * SDK, installed without the program it comes with, and gives it the computer's program.
    */
-  sdk?: { sizeMB: number };
+  sdk?: { sizeMB: number; downloadMB: number };
 }
 
 export const RUNTIME_PACKAGES: Record<RuntimeKind, RuntimePackage> = {
@@ -55,6 +57,7 @@ export const RUNTIME_PACKAGES: Record<RuntimeKind, RuntimePackage> = {
     needs: "nothing to start with: its free models need no account. Other providers in Settings → Model providers.",
     npm: "@opencode/cli",
     sizeMB: 240,
+    downloadMB: 265,
     // The executable its package declares (its postinstall puts the platform binary there).
     entry: (dir) => {
       const pkg = readJson(path.join(dir, "package.json"));
@@ -80,6 +83,7 @@ export const RUNTIME_PACKAGES: Record<RuntimeKind, RuntimePackage> = {
     needs: "a GitHub account with a Copilot subscription (sign in from Settings).",
     npm: "@github/copilot-sdk",
     sizeMB: 210,
+    downloadMB: 92,
     // The SDK's ES module entry (its platform runtime comes as an optional dependency).
     entry: (dir) => {
       const pkg = readJson(path.join(dir, "package.json"));
@@ -88,7 +92,7 @@ export const RUNTIME_PACKAGES: Record<RuntimeKind, RuntimePackage> = {
     },
     env: "SYMBIO_COPILOT_SDK",
     command: "copilot",
-    sdk: { sizeMB: 12 },
+    sdk: { sizeMB: 12, downloadMB: 13 },
   },
   claude: {
     kind: "claude",
@@ -97,6 +101,7 @@ export const RUNTIME_PACKAGES: Record<RuntimeKind, RuntimePackage> = {
     needs: "a Claude account (sign in from Settings), or Claude Code set up with an API key or a cloud provider.",
     npm: "@anthropic-ai/claude-agent-sdk",
     sizeMB: 430,
+    downloadMB: 216,
     // The SDK's module (Claude Code itself comes as an optional dependency, the platform's binary).
     entry: (dir) => {
       const pkg = readJson(path.join(dir, "package.json"));
@@ -105,7 +110,7 @@ export const RUNTIME_PACKAGES: Record<RuntimeKind, RuntimePackage> = {
     },
     env: "SYMBIO_CLAUDE_SDK",
     command: "claude",
-    sdk: { sizeMB: 41 },
+    sdk: { sizeMB: 41, downloadMB: 38 },
   },
   codex: {
     kind: "codex",
@@ -114,6 +119,7 @@ export const RUNTIME_PACKAGES: Record<RuntimeKind, RuntimePackage> = {
     needs: "a ChatGPT account (sign in from Settings) or an OpenAI API key set up in Codex.",
     npm: "@openai/codex",
     sizeMB: 530,
+    downloadMB: 206,
     // Codex's own program, from the platform package that comes with it (vendor/<target>/bin).
     entry: (dir) => {
       const scope = path.dirname(dir);
@@ -334,6 +340,11 @@ export interface InstallState {
   /** The last lines npm printed, for the card while it works and when it fails. */
   log: string[];
   error: string | null;
+  /**
+   * How far it got, for a progress bar: what's been downloaded (MB) of about how much, then
+   * unpacking. The total is an estimate (measured per runtime), so the bar never claims to be done.
+   */
+  progress?: { phase: "downloading" | "unpacking"; downloadedMB: number; totalMB: number; startedAt: number };
 }
 
 /**
@@ -368,35 +379,62 @@ export class RuntimeInstaller extends EventEmitter<{ change: [RuntimeKind] }> {
 
   private async run(kind: RuntimeKind, sdkOnly: boolean) {
     const spec = RUNTIME_PACKAGES[kind];
-    const state: InstallState = { installing: true, log: [], error: null };
+    const totalMB = sdkOnly ? spec.sdk!.downloadMB : spec.downloadMB;
+    const state: InstallState = { installing: true, log: [], error: null, progress: { phase: "downloading", downloadedMB: 0, totalMB, startedAt: Date.now() } };
     this.states.set(kind, state);
     this.onChange(kind);
     const dir = installDir(kind);
+    // npm downloads everything into its cache first, then unpacks it into node_modules at the end:
+    // a cache of its own, in the install's folder, shows how much has come in (it's deleted after).
+    const cache = path.join(dir, ".npm-cache");
+    const report = (downloadedMB: number, phase: "downloading" | "unpacking") => {
+      const before = state.progress!;
+      const next = { ...before, phase, downloadedMB: Math.round(Math.max(before.downloadedMB, downloadedMB)) };
+      if (next.phase === before.phase && next.downloadedMB === before.downloadedMB) return;
+      state.progress = next;
+      this.onChange(kind);
+    };
+    let idle = 0;
+    let last = -1;
+    const poll = setInterval(() => {
+      void folderMB(cache).then((mb) => {
+        if (!state.installing) return;
+        // Nothing more coming in, with most of it there: npm is unpacking.
+        idle = mb > 0 && mb === last ? idle + 1 : 0;
+        last = mb;
+        report(mb, mb >= totalMB * 0.97 || (idle >= 3 && mb >= totalMB * 0.5) ? "unpacking" : state.progress!.phase);
+      });
+    }, 1000);
     try {
       await fs.rm(dir, { recursive: true, force: true });
       await fs.mkdir(dir, { recursive: true });
       let entry: string | null;
       const standIn = process.env.SYMBIO_RUNTIME_INSTALLER?.trim();
       if (standIn) {
-        entry = await (await import(pathToFileURL(path.resolve(standIn)).href)).install(kind, dir, { sdkOnly });
+        entry = await (await import(pathToFileURL(path.resolve(standIn)).href)).install(kind, dir, { sdkOnly, cache, totalMB, progress: report });
       } else {
         await fs.writeFile(path.join(dir, "package.json"), JSON.stringify({ name: `symbio-runtime-${kind}`, private: true }, null, 2));
         // The program comes in the SDK's optional dependencies (the platform's package): left out.
         // Without install scripts too: leaving out optional packages leaves Copilot's FFI library
         // (koffi) without its prebuilt binaries, and its script then tries to compile it (it isn't
         // used when the SDK starts a program; verified).
-        await npmInstall(dir, `${spec.npm}@${testedVersion(kind)}`, sdkOnly ? ["--omit=optional", "--ignore-scripts"] : [], (line) => {
+        await npmInstall(dir, `${spec.npm}@${testedVersion(kind)}`, [...(sdkOnly ? ["--omit=optional", "--ignore-scripts"] : []), "--cache", cache], (line) => {
           state.log = [...state.log, line].slice(-12);
           this.onChange(kind);
         });
         entry = spec.entry(path.join(dir, "node_modules", ...spec.npm.split("/")));
         if (entry && existsSync(entry)) await spec.trim?.(path.join(dir, "node_modules"), entry);
       }
+      clearInterval(poll);
+      await fs.rm(cache, { recursive: true, force: true }).catch(() => {});
       if (!entry || !existsSync(entry)) throw new Error(`${spec.label} was downloaded, but its program isn't where its package says.`);
       await fs.writeFile(manifestFile(kind), JSON.stringify({ kind, npm: spec.npm, version: installedVersion(entry), entry, installedAt: Date.now(), ...(sdkOnly ? { sdkOnly: true } : {}) }, null, 2));
       state.installing = false;
+      state.progress = undefined;
     } catch (err) {
+      clearInterval(poll);
       state.installing = false;
+      state.progress = undefined;
       state.error = (err as Error).message;
       await fs.rm(dir, { recursive: true, force: true }).catch(() => {});
       throw err;
@@ -473,6 +511,21 @@ function packageDir(name: string): string {
     while (readJson(path.join(dir, "package.json"))?.name !== name && path.dirname(dir) !== dir) dir = path.dirname(dir);
     return dir;
   }
+}
+
+/** How much a folder holds, in MB (0 when it isn't there yet). */
+async function folderMB(dir: string): Promise<number> {
+  let bytes = 0;
+  const walk = async (d: string): Promise<void> => {
+    const entries = await fs.readdir(d, { withFileTypes: true }).catch(() => []);
+    for (const e of entries) {
+      const full = path.join(d, e.name);
+      if (e.isDirectory()) await walk(full);
+      else if (e.isFile()) bytes += (await fs.stat(full).catch(() => null))?.size ?? 0;
+    }
+  };
+  await walk(dir);
+  return bytes / 1_048_576;
 }
 
 /** The version in the package.json nearest above a file (the package it belongs to). */

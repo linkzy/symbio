@@ -2,7 +2,7 @@ import { useEffect, useState } from "react";
 import { Check, Download, ExternalLink, Loader2, Plus } from "lucide-react";
 import { api, type RuntimeView } from "./api";
 import { useI18n } from "./i18n";
-import { accountLine, ClaudeSignIn, CodexSignIn, ComputerFailed, CopilotSignIn, size } from "./Runtimes";
+import { accountLine, ClaudeSignIn, CodexSignIn, ComputerFailed, CopilotSignIn, InstallProgress, size } from "./Runtimes";
 
 /**
  * Whether the runtimes installed can run agents yet: OpenCode needs models (its free ones count),
@@ -256,12 +256,7 @@ function RuntimeChoice({ view, onChange }: { view: RuntimeView; onChange: () => 
         </button>
       </div>
       <p className="runtime-card-desc subtle">{t("firstRun.runtime.separate")}</p>
-      {view.installing && (
-        <div className="runtime-install-log">
-          <Loader2 size={13} className="spin" />
-          <span className="ellipsis">{view.installLog.at(-1) ?? t("agents.runtimes.downloading")}</span>
-        </div>
-      )}
+      {view.installing && <InstallProgress view={view} />}
       {(error || view.installError) && <div className="error">{error ?? t("agents.runtimes.installError", { error: view.installError ?? "" })}</div>}
     </div>
   );
@@ -302,12 +297,7 @@ function ComputerChoice({ view, onChange }: { view: RuntimeView; onChange: () =>
       <p className="runtime-card-desc subtle">
         {copy.sdkSizeMB > 0 ? t("firstRun.runtime.useNoteSdk", { size: size(copy.sdkSizeMB) }) : t("firstRun.runtime.useNote")}
       </p>
-      {view.installing && (
-        <div className="runtime-install-log">
-          <Loader2 size={13} className="spin" />
-          <span className="ellipsis">{view.installLog.at(-1) ?? t("agents.runtimes.downloading")}</span>
-        </div>
-      )}
+      {view.installing && <InstallProgress view={view} />}
       {(error || view.installError) && <div className="error">{error ?? t("agents.runtimes.installError", { error: view.installError ?? "" })}</div>}
     </div>
   );

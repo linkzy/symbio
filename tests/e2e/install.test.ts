@@ -70,6 +70,11 @@ test("a first run asks for an agent runtime, installs the one chosen, and offers
   const card = firstRun.locator(`.runtime-card[data-runtime="${RUNTIME}"]`);
   await card.locator("p", { hasText: "a separate copy in Symbio's own folder: it doesn't touch, replace or update one already on this computer" }).waitFor();
   await card.locator("button", { hasText: "Install it for Symbio" }).click();
+  // While it installs: what's been downloaded, of about how much, then unpacking.
+  const progress = card.locator('[data-testid="install-progress"]');
+  await progress.locator("span", { hasText: /Downloading: \d+ of about \d+ MB/ }).waitFor();
+  await progress.locator(".progress-fill").waitFor();
+  await card.locator('[data-testid="install-progress"][data-phase="unpacking"]', { hasText: "Unpacking and finishing" }).waitFor();
   // Installed, then the models: the stand-ins come with them (OpenCode's provider, Copilot signed in).
   await firstRun.locator('li[data-step="runtime"].done', { hasText: `${LABEL[RUNTIME]} · installed for Symbio` }).waitFor({ timeout: 20_000 });
   await firstRun.locator('li[data-step="models"].done').waitFor({ timeout: 20_000 });

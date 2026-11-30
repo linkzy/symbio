@@ -236,6 +236,8 @@ export function createApi(store: Store, runtime: OpencodeRuntime, team: Team, co
       installing: install.installing,
       installLog: install.log,
       installError: install.error,
+      // How far it got: MB downloaded of about how much, or unpacking.
+      installProgress: install.progress ?? null,
       projects: store.list().filter((p) => (p.runtime ?? "opencode") === r.kind).length,
       state: r.state,
       version: r.version,

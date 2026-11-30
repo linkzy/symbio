@@ -453,6 +453,8 @@ export interface RuntimeView {
   /** npm's last lines while it installs. */
   installLog: string[];
   installError: string | null;
+  /** While installing: MB downloaded of about how much (an estimate), or unpacking, and since when. */
+  installProgress: { phase: "downloading" | "unpacking"; downloadedMB: number; totalMB: number; startedAt: number } | null;
   /** Projects whose agents run on it. */
   projects: number;
   state: RuntimeInfo["state"];

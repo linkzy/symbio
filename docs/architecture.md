@@ -45,7 +45,9 @@ Browser UI (React)  ⇄  Symbio server (Node, Hono)  ⇄  opencode serve (OpenCo
   first run on the Projects page, `FirstRun.tsx`, or Settings → Agent runtimes): Symbio runs
   `npm install <package>@<version>` into `~/.symbio/runtimes/<kind>`, the version being its own dev
   dependency (what it's developed and tested with), and records where the runtime starts in
-  `runtime.json`; removing it deletes the folder. A runtime is found, in order: an environment
+  `runtime.json`; removing it deletes the folder. While it installs, npm downloads into a cache of
+  its own in that folder (deleted after), whose size against the runtime's measured download
+  (`downloadMB`) is the card's progress bar, then an *unpacking* phase. A runtime is found, in order: an environment
   variable (`SYMBIO_OPENCODE_BIN`, `SYMBIO_COPILOT_SDK`), the runtime's copy on the computer (on the
   PATH) when the human opts in for that runtime (the first run, or its card in Settings; stored per
   runtime in `~/.symbio/runtime-settings.json`, `fromComputer`), Symbio's copy, or a development

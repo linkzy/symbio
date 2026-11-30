@@ -5,6 +5,10 @@ versions follow [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+- **Installing a runtime shows how far it got** ([#80](https://github.com/linkzy/symbio/issues/80)): a progress bar with
+  the MB downloaded of about how much, the time so far, then "Unpacking and finishing", instead of npm's last line (still
+  there under Details).
+
 - **The installers show they're working** ([#83](https://github.com/linkzy/symbio/issues/83)). Downloads have a progress
   bar, and the long silent steps (installing Symbio with npm, the Microsoft Visual C++ runtime, git) show a spinner with the
   time so far and how long they usually take, so a fresh Windows no longer looks stuck. The installers also tell

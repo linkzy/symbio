@@ -7,9 +7,15 @@ import path from "node:path";
 const here = import.meta.dirname;
 const ENTRIES = { opencode: "fake-opencode.mjs", copilot: "fake-copilot.mjs", claude: "fake-claude.mjs", codex: "fake-codex.mjs" };
 
-export async function install(kind, dir) {
+export async function install(kind, dir, { totalMB = 100, progress } = {}) {
   if (process.env.SYMBIO_FAKE_INSTALL_FAILS === kind) throw new Error("npm couldn't reach the registry (stand-in)");
-  await new Promise((r) => setTimeout(r, 1500));
+  // As npm's would: the download comes in, then it unpacks.
+  for (const share of [0.2, 0.5, 0.8]) {
+    progress?.(totalMB * share, "downloading");
+    await new Promise((r) => setTimeout(r, 500));
+  }
+  progress?.(totalMB, "unpacking");
+  await new Promise((r) => setTimeout(r, 500));
   writeFileSync(path.join(dir, "installed-by-stand-in.txt"), kind);
   return path.join(here, ENTRIES[kind]);
 }

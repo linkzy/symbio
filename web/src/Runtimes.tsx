@@ -111,16 +111,50 @@ export function RuntimeCard({ view, onChange }: { view: RuntimeView; onChange: (
       </p>
       {view.computer && <ComputerCopy view={view} onChange={onChange} />}
       <ComputerFailed view={view} onChange={onChange} />
-      {view.installing && (
-        <div className="runtime-install-log">
-          <Loader2 size={13} className="spin" />
-          <span className="ellipsis">{view.installLog.at(-1) ?? t("agents.runtimes.downloading")}</span>
-        </div>
-      )}
+      {view.installing && <InstallProgress view={view} />}
       {view.installed && view.kind === "copilot" && <CopilotSignIn view={view} onChange={onChange} />}
       {view.installed && view.kind === "claude" && <ClaudeSignIn view={view} onChange={onChange} />}
       {view.installed && view.kind === "codex" && <CodexSignIn view={view} onChange={onChange} />}
       {(error || view.installError) && <div className="error">{error ?? t("agents.runtimes.installError", { error: view.installError ?? "" })}</div>}
+    </div>
+  );
+}
+
+/**
+ * A runtime being installed: a bar for what's been downloaded, of about how much (an estimate, so it
+ * stops short of the end), then unpacking; the time so far, and npm's own lines under Details.
+ */
+export function InstallProgress({ view }: { view: RuntimeView }) {
+  const { t } = useI18n();
+  const [, tick] = useState(0);
+  useEffect(() => {
+    const id = setInterval(() => tick((n) => n + 1), 1000);
+    return () => clearInterval(id);
+  }, []);
+  const p = view.installProgress;
+  const secs = p ? Math.max(0, Math.round((Date.now() - p.startedAt) / 1000)) : 0;
+  const share = !p ? 0 : p.phase === "unpacking" ? 1 : Math.min(0.95, p.downloadedMB / Math.max(1, p.totalMB));
+  const label = !p
+    ? t("agents.runtimes.downloading")
+    : p.phase === "unpacking"
+      ? t("agents.runtimes.unpacking")
+      : t("agents.runtimes.downloadingOf", { done: p.downloadedMB, total: p.totalMB });
+  return (
+    <div className="install-progress" data-testid="install-progress" data-phase={p?.phase ?? "starting"}>
+      <div className="install-progress-head">
+        <Loader2 size={13} className="spin" />
+        <span className="grow">{label}</span>
+        <span className="subtle">{`${Math.floor(secs / 60)}:${String(secs % 60).padStart(2, "0")}`}</span>
+      </div>
+      <div className={`progress-track install-progress-track${p?.phase === "unpacking" ? " working" : ""}`}>
+        <div className="progress-fill" style={{ width: `${Math.round(share * 100)}%` }} />
+      </div>
+      {view.installLog.length > 0 && (
+        <details className="install-progress-log">
+          <summary>{t("agents.runtimes.installDetails")}</summary>
+          <pre>{view.installLog.join("\n")}</pre>
+        </details>
+      )}
     </div>
   );
 }
