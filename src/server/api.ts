@@ -1704,11 +1704,14 @@ export function createApi(store: Store, runtime: OpencodeRuntime, team: Team, co
   api.get("/events/poll", async (c) => {
     // A page while its poll waits here, and for a moment after (it asks again at once).
     const answered = pages.opened();
-    // Its page closed while it waited: the socket says so before the wait ends.
-    (c.env as any)?.incoming?.socket?.once?.("close", answered);
+    // Its page closed while it waited: the socket says so before the wait ends. The socket is
+    // reused by the page's next polls: the listener goes when this one is answered.
+    const socket = (c.env as any)?.incoming?.socket;
+    socket?.once?.("close", answered);
     try {
       return await pollEvents(c);
     } finally {
+      socket?.off?.("close", answered);
       answered();
       pages.polled();
     }

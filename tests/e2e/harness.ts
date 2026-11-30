@@ -90,10 +90,18 @@ export async function startSymbio(env: Record<string, string> = {}): Promise<Sym
   await until("Symbio to start", () => readToken() !== "", 30_000, () => log).catch(fail);
   const token = readToken();
   const call = async (method: string, route: string, body?: unknown) => {
-    const res = await fetch(`${base}/api${route}`, {
-      method,
-      headers: { "x-symbio-token": token, ...(body === undefined ? {} : { "content-type": "application/json" }) },
-      body: body === undefined ? undefined : JSON.stringify(body),
+    const send = () =>
+      fetch(`${base}/api${route}`, {
+        method,
+        headers: { "x-symbio-token": token, ...(body === undefined ? {} : { "content-type": "application/json" }) },
+        body: body === undefined ? undefined : JSON.stringify(body),
+      });
+    // A read can land on a kept-alive connection the server is closing just then ("fetch failed"):
+    // tried once more. Changes aren't: they could have gone through.
+    const res = await send().catch(async (err) => {
+      if (method !== "GET" || proc.exitCode !== null) throw err;
+      await new Promise((r) => setTimeout(r, 200));
+      return send();
     });
     const data = await res.json().catch(() => null);
     if (!res.ok) throw new Error(`${method} ${route} → ${res.status}: ${JSON.stringify(data)}`);

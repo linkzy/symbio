@@ -40,6 +40,8 @@ test("reasoning effort: per model in the project, per agent in its chat, and cor
   await openProjectSettings(page, "team");
   const section = page.locator("#effort");
   await section.waitFor();
+  // The models come a moment after the section: counted once they're there.
+  await section.locator("select").first().waitFor();
   assert.equal(await section.locator("select").count(), 1, "only the model that has levels");
   await section.getByLabel(`Reasoning effort for ${MODEL}`).selectOption("high");
   await until("saved", async () => (await symbio.call("GET", `/projects/${project.id}`)).modelEfforts?.[MODEL] === "high");

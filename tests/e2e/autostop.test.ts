@@ -20,6 +20,8 @@ test("closing the last window turns Symbio off, but not before a window was ever
   assert.equal(symbio.exited(), false, "not armed until a page opens");
   const { page, context } = await openPage(symbio);
   await page.locator(".page-head").first().waitFor();
+  // Connected (a busy machine can show the page before its event stream is up).
+  await until("the page to connect", async () => /\[autostop\] open/.test(symbio.output()), 20_000, symbio.output);
   await context.close();
   await until("Symbio to turn itself off", async () => symbio.exited(), 20_000, symbio.output);
   assert.match(symbio.output(), /nothing is working: turning off/);
@@ -34,6 +36,7 @@ test("Keep running in the background keeps it on with its window closed, until t
   await section.locator("h2", { hasText: "Running Symbio" }).waitFor();
   await section.getByRole("checkbox", { name: /Keep running in the background when I close Symbio/ }).check();
   await until("saved", async () => (await symbio.call("GET", "/machine")).settings.keepRunning === true);
+  await until("the page to connect", async () => /\[autostop\] open/.test(symbio.output()), 20_000, symbio.output);
   await context.close();
   await new Promise((r) => setTimeout(r, 4000));
   assert.equal(symbio.exited(), false, "kept running in the background");

@@ -57,7 +57,10 @@ test("an overloaded machine: the human and core are told, and messages between a
   await symbio.call("PUT", "/machine/settings", { holdTurns: true });
 
   // core is working when the load goes up.
-  await symbio.call("POST", `/projects/${project.id}/agents/${core.id}/messages`, { text: "@core wait 6000" });
+  await symbio.call("POST", `/projects/${project.id}/agents/${core.id}/messages`, { text: "@core wait 15000" });
+  // Only projects with an agent at work are told: the load goes up once core has started, and it
+  // works long enough for a busy machine to notice the overload.
+  await until("core to be working", async () => (await symbio.call("GET", `/projects/${project.id}`)).agents.find((a: any) => a.id === core.id)?.status === "busy", 20_000);
   setLoad(99);
   await until("overloaded", async () => (await symbio.call("GET", "/machine")).overloaded, 20_000);
   await until("the human to be told", async () => (await symbio.call("GET", `/projects/${project.id}/log`)).some((m: any) => /This computer is overloaded/.test(m.text)));
