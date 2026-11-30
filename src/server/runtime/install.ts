@@ -430,11 +430,11 @@ export class RuntimeInstaller extends EventEmitter<{ change: [RuntimeKind] }> {
       if (!entry || !existsSync(entry)) throw new Error(`${spec.label} was downloaded, but its program isn't where its package says.`);
       await fs.writeFile(manifestFile(kind), JSON.stringify({ kind, npm: spec.npm, version: installedVersion(entry), entry, installedAt: Date.now(), ...(sdkOnly ? { sdkOnly: true } : {}) }, null, 2));
       state.installing = false;
-      state.progress = undefined;
+      delete state.progress;
     } catch (err) {
       clearInterval(poll);
       state.installing = false;
-      state.progress = undefined;
+      delete state.progress;
       state.error = (err as Error).message;
       await fs.rm(dir, { recursive: true, force: true }).catch(() => {});
       throw err;
