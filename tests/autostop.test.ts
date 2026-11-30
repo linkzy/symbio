@@ -86,14 +86,16 @@ test("scheduled work, remote access and the human's choice keep it running", asy
   }
 });
 
-test("a page on long polling (remote access) counts as open while its polls keep coming", async () => {
+test("a page on long polling (remote access) counts as open while a poll waits, and briefly after", async () => {
   const s = setup();
+  const s2 = new AutoStop({ busy: () => null, scheduled: async () => false, remoteActive: () => false, keepRunning: () => false, tell: () => {}, shutdown: async () => {} }, s.pages, { graceMs: 60_000, tickMs: 1000, pollGapMs: 10_000, now: () => s.now() });
+  const waiting = s.pages.opened(); // a poll held for up to 25 s
+  s.advance(25_000);
+  assert.equal(await s2.tick(), "open", "while its poll waits");
+  waiting();
   s.pages.polled(s.now());
-  assert.equal(await s.auto.tick(), "open");
-  s.advance(30_000);
-  s.pages.polled(s.now());
-  s.advance(30_000);
-  assert.equal(await s.auto.tick(), "open", "polled 30 s ago");
-  s.advance(20_000);
-  assert.equal(await s.auto.tick(), "waiting", "no poll for 50 s: gone");
+  s.advance(5_000);
+  assert.equal(await s2.tick(), "open", "answered 5 s ago: the next one is on its way");
+  s.advance(6_000);
+  assert.equal(await s2.tick(), "waiting", "no new poll for 11 s: gone");
 });

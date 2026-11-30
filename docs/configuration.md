@@ -33,6 +33,7 @@ All optional, set as environment variables:
 | `SYMBIO_AUTOSTOP` | | `off`: don't turn off when the last window closes (the end-to-end tests) |
 | `SYMBIO_AUTOSTOP_GRACE_MS` | `90000` | How long after the last window closes Symbio turns off (when nothing is working) |
 | `SYMBIO_AUTOSTOP_TICK_MS` | `15000` | How often that's checked |
+| `SYMBIO_AUTOSTOP_DEBUG` | | `1`: log each of those checks (what keeps Symbio on) |
 | `SYMBIO_NOTIFY_TICK_MS` | `60000` | How often quiet hours are checked: when they end (or are turned off), what was held is sent |
 
 ## Where your data lives

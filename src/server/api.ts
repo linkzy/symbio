@@ -1682,8 +1682,11 @@ export function createApi(store: Store, runtime: OpencodeRuntime, team: Team, co
       send({ type: "runtime", ...runtimeInfo() });
       bus.on("ui", send);
       const stopWatching = onAnyRuntimeState(() => send({ type: "runtime", ...runtimeInfo() }));
-      // A page is open while its stream is (autostop.ts turns Symbio off when none is).
+      // A page is open while its stream is (autostop.ts turns Symbio off when none is). Its
+      // connection closing says so at once; the stream itself only notices at a failed keep-alive.
       const closed = pages.opened();
+      // (The socket: a request's own "close" comes as soon as it's been read.)
+      (c.env as any)?.incoming?.socket?.once?.("close", closed);
       stream.onAbort(() => {
         bus.off("ui", send);
         stopWatching();
@@ -1699,7 +1702,18 @@ export function createApi(store: Store, runtime: OpencodeRuntime, team: Team, co
   // The same events by long polling, for connections that can't hold a stream open (e.g. remote
   // access through a Cloudflare quick tunnel). Waits up to 25 s for something new.
   api.get("/events/poll", async (c) => {
-    pages.polled();
+    // A page while its poll waits here, and for a moment after (it asks again at once).
+    const answered = pages.opened();
+    // Its page closed while it waited: the socket says so before the wait ends.
+    (c.env as any)?.incoming?.socket?.once?.("close", answered);
+    try {
+      return await pollEvents(c);
+    } finally {
+      answered();
+      pages.polled();
+    }
+  });
+  const pollEvents = async (c: any) => {
     const after = Number(c.req.query("after"));
     if (!c.req.query("after") || !Number.isFinite(after)) {
       return c.json({ seq: bus.lastSeq, events: [{ type: "runtime", ...runtimeInfo() }], gap: false });
@@ -1728,7 +1742,7 @@ export function createApi(store: Store, runtime: OpencodeRuntime, team: Team, co
     const r = bus.since(after);
     if (runtimeChanged) r.events.push({ type: "runtime", ...runtimeInfo() });
     return c.json(r);
-  });
+  };
 
   const app = new Hono();
   app.onError((err, c) => {

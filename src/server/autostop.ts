@@ -4,8 +4,8 @@
 // the network) Symbio turns off, unless agents are working (it waits for them and says so),
 // scheduled work is set up, remote access is on, or the human chose to keep it running.
 //
-// A closed page's event stream is noticed at its next keep-alive (every 15 s), so with the default
-// grace period Symbio turns off about two minutes after its last window closes.
+// A closed page is noticed when its connection closes (at worst at a failed keep-alive), so with
+// the default grace period Symbio turns off about two minutes after its last window closes.
 //
 // It's only armed once a page has connected in this run: a Symbio started without a browser
 // (scripts, `SYMBIO_NO_OPEN`) isn't turned off before anyone looked at it. SYMBIO_AUTOSTOP=off
@@ -31,7 +31,7 @@ export class Pages {
     };
   }
 
-  /** A long poll came in (connections that can't hold a stream open). */
+  /** A long poll was answered (connections that can't hold a stream open); one waiting counts as opened(). */
   polled(now = Date.now()) {
     this.lastPoll = now;
     this.touch();
@@ -69,7 +69,7 @@ export interface AutoStopHost {
 export interface AutoStopOptions {
   graceMs: number;
   tickMs: number;
-  /** A long poll that hasn't come back for this long means its page is gone. */
+  /** After a long poll is answered, its page asks again at once: none for this long means it's gone. */
   pollGapMs: number;
   now: () => number;
 }
@@ -77,7 +77,7 @@ export interface AutoStopOptions {
 const DEFAULTS: AutoStopOptions = {
   graceMs: Number(process.env.SYMBIO_AUTOSTOP_GRACE_MS ?? 90_000),
   tickMs: Number(process.env.SYMBIO_AUTOSTOP_TICK_MS ?? 15_000),
-  pollGapMs: 45_000,
+  pollGapMs: 10_000,
   now: Date.now,
 };
 
@@ -118,6 +118,12 @@ export class AutoStop {
 
   /** What happened on this check: "open", "waiting" (grace period), "kept" (and why), or "stopping". */
   async tick(): Promise<string> {
+    const result = await this.check();
+    if (process.env.SYMBIO_AUTOSTOP_DEBUG === "1") console.log(`[autostop] ${result} (streams ${this.tracker.open})`);
+    return result;
+  }
+
+  private async check(): Promise<string> {
     const now = this.opts.now();
     if (this.stopping) return "stopping";
     if (!this.tracker.seen) return "not armed";
