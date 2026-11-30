@@ -88,7 +88,7 @@ groups and the whole interface translatable, with a language per issue), then re
 folder in VS Code (#26), day separators (#27), find in a chat (#28), keyboard shortcuts (#29),
 filtering the plan board (#30), exporting a chat (#31) or usage (#32), an accessibility pass
 (#33), the projects list showing what needs you in each project (#34); the Explorer keeping its
-open folders when you leave it and come back (#41); for notifications, another channel (#65), quiet hours (#66)
+open folders when you leave it and come back (#41); for notifications, another channel (#65)
 and not pinging the phone while you're at Symbio (#67); the interface in Spanish (#68), French (#69) and
 German (#70), three languages at a time (more once these are in). All [good first issues](https://github.com/linkzy/symbio/issues?q=is%3Aissue+is%3Aopen+label%3A%22good+first+issue%22).
 
@@ -132,6 +132,7 @@ Collected, not sorted or promised yet.
 
 Newest first; details per version in [CHANGELOG.md](../CHANGELOG.md).
 
+- **0.42.0** — Use the agent runtime already on your computer, as it's set up (#78): the first run offers it first, with the account it's signed in with, and Copilot and Claude Code need only their SDK; quiet hours for notifications (#66, by @murtazox04).
 - **0.41.0** — Codex as a fourth agent runtime (#75): your ChatGPT account (a free one works) or an OpenAI API key, signed in from Settings with a code; agents can't read the runtimes' sign-ins.
 - **0.40.0** — Claude Code as a third agent runtime (#74): your Claude subscription, an API key, or Claude on Microsoft Foundry, Amazon Bedrock or Google Vertex AI; sign in from Settings; projects move to and from it like between the other runtimes.
 - **0.39.0** — Light by default: core offers how to start (go ahead, brainstorm, briefing, grilling) and goes ahead when nobody picks; specs, glossary and documentation only when the work needs them; a two-step New project with the free models chosen; OpenCode's free models need no account; OpenCode at 235 MB; saved secrets survive a restart on Linux without a desktop (#9); OpenCode 2.4's model list (#57); Help in About.

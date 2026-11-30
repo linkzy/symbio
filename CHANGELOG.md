@@ -5,6 +5,8 @@ versions follow [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+## [0.42.0]
+
 - **Quiet hours for notifications** ([#66](https://github.com/linkzy/symbio/issues/66)). Settings → Notifications has a
   window in your computer's time (22:00 to 07:00 unless you change it, across midnight is fine). During it, Telegram,
   ntfy, the webhook and e-mail get only what waits on you, or nothing; the rest is held and goes out as one message per
