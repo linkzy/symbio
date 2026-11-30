@@ -15,7 +15,8 @@ export async function install(kind, dir, { totalMB = 100, progress } = {}) {
     await new Promise((r) => setTimeout(r, 500));
   }
   progress?.(totalMB, "unpacking");
-  await new Promise((r) => setTimeout(r, 500));
+  // Long enough for a busy machine's page to show it (the first-run test looks for it).
+  await new Promise((r) => setTimeout(r, 2000));
   writeFileSync(path.join(dir, "installed-by-stand-in.txt"), kind);
   return path.join(here, ENTRIES[kind]);
 }
