@@ -1,7 +1,8 @@
 // Native "choose a folder" dialog, opened by the Symbio server on the user's own
 // machine (browsers can't reveal full paths). Windows uses the modern shell
 // dialog (IFileOpenDialog with FOS_PICKFOLDERS) through Windows PowerShell 5.1,
-// which every Windows has; macOS uses osascript, Linux zenity/kdialog.
+// which every Windows has, with its console window hidden (only the dialog shows);
+// macOS uses osascript, Linux zenity/kdialog.
 
 import { execFile } from "node:child_process";
 import { promises as fs } from "node:fs";
@@ -43,6 +44,22 @@ public static class SymbioFolderPicker {
     void GetAttributes(); void Compare();
   }
 
+  [DllImport("user32.dll")] private static extern IntPtr GetForegroundWindow();
+  [DllImport("user32.dll")] private static extern uint GetWindowThreadProcessId(IntPtr hWnd, IntPtr pid);
+  [DllImport("kernel32.dll")] private static extern uint GetCurrentThreadId();
+  [DllImport("user32.dll")] private static extern bool AttachThreadInput(uint idAttach, uint idAttachTo, bool fAttach);
+  [DllImport("user32.dll")] private static extern bool SetForegroundWindow(IntPtr hWnd);
+
+  // Windows keeps a background program (this one, started by Symbio's server) from taking the focus:
+  // attached for a moment to the input of the window that has it (the browser), it may.
+  private static void TakeFocus(IntPtr hwnd) {
+    var front = GetForegroundWindow();
+    uint theirs = front == IntPtr.Zero ? 0 : GetWindowThreadProcessId(front, IntPtr.Zero);
+    uint mine = GetCurrentThreadId();
+    bool attached = theirs != 0 && theirs != mine && AttachThreadInput(mine, theirs, true);
+    try { SetForegroundWindow(hwnd); } finally { if (attached) AttachThreadInput(mine, theirs, false); }
+  }
+
   [DllImport("shell32.dll", CharSet = CharSet.Unicode, PreserveSig = false)]
   private static extern void SHCreateItemFromParsingName(string pszPath, IntPtr pbc, [MarshalAs(UnmanagedType.LPStruct)] Guid riid, out IShellItem ppv);
 
@@ -50,6 +67,7 @@ public static class SymbioFolderPicker {
     // An invisible topmost window owns the dialog so it opens in front of the browser.
     var owner = new Form { ShowInTaskbar = false, TopMost = true, FormBorderStyle = FormBorderStyle.None, Opacity = 0, Width = 1, Height = 1, StartPosition = FormStartPosition.CenterScreen };
     owner.Show();
+    TakeFocus(owner.Handle);
     owner.Activate();
     try {
       var dialog = (IFileOpenDialog)new FileOpenDialogCom();
@@ -107,13 +125,14 @@ async function pickWindows(initial?: string): Promise<string | null> {
   await fs.writeFile(script, "﻿" + WINDOWS_SCRIPT, "utf8");
   const args = ["-NoProfile", "-STA", "-ExecutionPolicy", "Bypass", "-File", script];
   if (initial) args.push("-Initial", initial);
-  const out = await run("powershell.exe", args);
+  const out = await run("powershell.exe", args, true);
   return out.trim() || null;
 }
 
-function run(cmd: string, args: string[]): Promise<string> {
+/** `hide`: PowerShell's console stays hidden (the dialog is a window of its own and still shows). */
+function run(cmd: string, args: string[], hide = false): Promise<string> {
   return new Promise((resolve, reject) => {
-    execFile(cmd, args, { encoding: "utf8", windowsHide: false, timeout: 15 * 60_000 }, (err, stdout, stderr) => {
+    execFile(cmd, args, { encoding: "utf8", windowsHide: hide, timeout: 15 * 60_000 }, (err, stdout, stderr) => {
       // zenity/osascript exit non-zero when the user cancels.
       if (err && !stdout) {
         const cancelled = /cancel/i.test(stderr) || ((err as any).code === 1 && !stderr.trim());

@@ -5,6 +5,9 @@ versions follow [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+- **Choosing a project folder on Windows opens only the folder dialog** ([#81](https://github.com/linkzy/symbio/issues/81)),
+  in front and ready to type in, without the PowerShell window that came with it.
+
 - **Installing a runtime shows how far it got** ([#80](https://github.com/linkzy/symbio/issues/80)): a progress bar with
   the MB downloaded of about how much, the time so far, then "Unpacking and finishing", instead of npm's last line (still
   there under Details).
