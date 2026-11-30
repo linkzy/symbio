@@ -44,6 +44,16 @@ In this order: first what lets a team run unattended (done: being told when it n
 you, spending limits and scheduled work), then the pieces that open up small issues for anyone (done: settings in
 groups and the whole interface translatable, with a language per issue), then reaching more people (done: installing with one line, a clear first run, notifications worth reading, Linux and macOS, light by default), then more agent CLIs, then features.
 
+**First impressions, before promoting Symbio.** People who try it should understand what's happening and
+come back: nothing that looks stuck, broken or left running.
+- **Progress while a runtime installs** ([#80](https://github.com/linkzy/symbio/issues/80)): a bar (or at least a
+  loader) instead of npm's last line.
+- **A folder picker without the PowerShell window** ([#81](https://github.com/linkzy/symbio/issues/81)) on Windows.
+- **Symbio turns off when its window closes** ([#82](https://github.com/linkzy/symbio/issues/82)), unless agents are
+  working or the human wants it in the background, so nobody needs `sym stop`.
+- **Progress in the one-line installers** ([#83](https://github.com/linkzy/symbio/issues/83)): long steps (the
+  Visual C++ runtime, git, npm) show they're alive.
+
 1. ✅ **Claude Code as an agent runtime.** ([#74](https://github.com/linkzy/symbio/issues/74)) Done in 0.40.0: through
    the Claude Agent SDK, behind `AgentRuntime` like GitHub Copilot CLI, so people who pay for Claude can use Symbio without
    switching tools.
