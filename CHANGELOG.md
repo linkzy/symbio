@@ -5,6 +5,12 @@ versions follow [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+- **The installers show they're working** ([#83](https://github.com/linkzy/symbio/issues/83)). Downloads have a progress
+  bar, and the long silent steps (installing Symbio with npm, the Microsoft Visual C++ runtime, git) show a spinner with the
+  time so far and how long they usually take, so a fresh Windows no longer looks stuck. The installers also tell
+  symbio.linkzy.dev, anonymously, how far they got (each step, the system, a random id for that run only), so we can see
+  where installs fail; `SYMBIO_NO_TELEMETRY=1` turns that off (Settings → About and docs/security.md say what's sent).
+
 ## [0.42.0]
 
 - **Quiet hours for notifications** ([#66](https://github.com/linkzy/symbio/issues/66)). Settings → Notifications has a

@@ -1554,6 +1554,7 @@ export const ptBR: Partial<Record<MessageKey, string>> = {
   "about.telemetry.desc": "Como sabemos se as pessoas usam o Symbio, e continuam usando.",
   "about.telemetry.what": "Cada verificação de atualização (ao iniciar, e uma vez por hora enquanto o Symbio roda) leva a versão do Symbio e o id desta cópia: um número aleatório criado neste computador na primeira vez que o Symbio rodou.",
   "about.telemetry.server": "O site anota quando a verificação chegou e o país de onde veio, deduzido do endereço da conexão, que não é guardado. Isso fica guardado por 90 dias depois da última verificação.",
+  "about.telemetry.installer": "O instalador de uma linha conta ao site até onde chegou (cada etapa, o sistema, a versão, os segundos desde o início, com um id aleatório só daquela execução), para sabermos onde as instalações travam. SYMBIO_NO_TELEMETRY=1 desliga isso.",
   "about.telemetry.never": "Nunca: seu nome, seus projetos, os arquivos deles, suas conversas, os detalhes do seu computador.",
   "about.telemetry.why": "O Symbio é feito por uma pessoa no tempo livre. Esses números dizem quantas cópias estão em uso, se as pessoas voltam e quais idiomas traduzir em seguida: são o que diz a ele que vale a pena continuar.",
   "about.telemetry.yours": "O id desta cópia:",

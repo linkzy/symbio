@@ -103,6 +103,7 @@ export function AboutSection({ help }: { help?: ReactNode } = {}) {
           <ul className="about-list small">
             <li>{t("about.telemetry.what")}</li>
             <li>{t("about.telemetry.server")}</li>
+            <li>{t("about.telemetry.installer")}</li>
             <li>{t("about.telemetry.never")}</li>
           </ul>
           <p className="small">{t("about.telemetry.why")}</p>

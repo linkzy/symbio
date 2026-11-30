@@ -258,6 +258,19 @@ is deleted; turning it on again makes a new one, which can't be linked to the ol
 keep working without it. Development folders, the tests and CI ask npm directly and send nothing,
 and `SYMBIO_UPDATE_URL=off` skips the endpoint altogether.
 
+## Installer signals
+
+The one-line installers (`install.ps1`, `install.sh`) tell `https://symbio.linkzy.dev/install/signal`
+how far they got, so we learn where installs get stuck: a request when they start and after each
+step (`started`, `node`, `symbio`, `vcredist`, `git`, `done`, or `failed` with the step it was on).
+Each carries the step, the system (`windows`, `linux` or `darwin`) and processor (`x64`, `arm64`),
+the Symbio version being installed, the seconds since the install started, and a **random id made
+for that run only**: never stored on the computer, never sent by Symbio afterwards, so it can't be
+linked to the install id above. No names, paths or error texts. The requests are sent in the
+background and never hold the install up. The installer says so when it starts;
+`SYMBIO_NO_TELEMETRY=1` (or `SYMBIO_UPDATE_URL=off`) turns them off, and the platform smoke tests and
+CI run with them off.
+
 ## Notifications
 
 - They go only to the channels the human turns on in Settings → Notifications: the open Symbio

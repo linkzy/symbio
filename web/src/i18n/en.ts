@@ -1553,6 +1553,7 @@ export const en = {
   "about.telemetry.desc": "How we know whether people use Symbio, and keep using it.",
   "about.telemetry.what": "Each update check (at start, and once an hour while Symbio runs) carries Symbio's version and this copy's id: a random number made on this computer the first time Symbio ran.",
   "about.telemetry.server": "The website notes when the check came and the country it came from, worked out from the connection's address, which isn't kept. It keeps this for 90 days after the last check.",
+  "about.telemetry.installer": "The one-line installer tells the website how far it got (each step, the system, the version, the seconds since it started, with a random id for that run only), so we can see where installs get stuck. SYMBIO_NO_TELEMETRY=1 turns that off.",
   "about.telemetry.never": "Never: your name, your projects, their files, your conversations, your computer's details.",
   "about.telemetry.why": "Symbio is made by one person in his spare time. These numbers say how many copies are in use, whether people come back, and which languages to translate next: they're what tells him it's worth continuing.",
   "about.telemetry.yours": "This copy's id:",
