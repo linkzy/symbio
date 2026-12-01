@@ -24,6 +24,8 @@ test("by default it keeps running with its window closed; turned off in Settings
   const section = first.page.locator("#running");
   const box = section.getByRole("checkbox", { name: /Keep running in the background when I close Symbio/ });
   await section.locator("h2", { hasText: "Running Symbio" }).waitFor();
+  // Unticked and disabled until the settings load, then ticked.
+  await until("the setting to load", async () => box.isEnabled());
   assert.equal(await box.isChecked(), true);
   await until("the page to connect", async () => /\[autostop\] open/.test(symbio.output()), 20_000, symbio.output);
   await first.context.close();
