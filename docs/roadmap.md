@@ -54,6 +54,17 @@ happening and come back: nothing that looks stuck, broken or left running.
 - **Progress in the one-line installers** ([#83](https://github.com/linkzy/symbio/issues/83)): long steps (the
   Visual C++ runtime, git, npm) show they're alive.
 
+**Closing the loop** (from what people building with OpenCode ask for): less waiting on the human
+between the plan and the merged work, without giving up the plan you approve.
+- **Failing CI on a pull request sends the work back** ([#85](https://github.com/linkzy/symbio/issues/85)) to be
+  fixed and pushed again; passing CI is reported.
+- **Start from an issue** ([#86](https://github.com/linkzy/symbio/issues/86)) in GitHub or Azure DevOps: it becomes
+  the brief, and the pull request closes it.
+- **A visual check for work with a screen** ([#87](https://github.com/linkzy/symbio/issues/87)): screenshots of the
+  pages as evidence, for the reviewer and the human.
+- **Smaller tasks for helpers on smaller models** ([#88](https://github.com/linkzy/symbio/issues/88)), planned on
+  core's stronger model.
+
 1. ✅ **Claude Code as an agent runtime.** ([#74](https://github.com/linkzy/symbio/issues/74)) Done in 0.40.0: through
    the Claude Agent SDK, behind `AgentRuntime` like GitHub Copilot CLI, so people who pay for Claude can use Symbio without
    switching tools.
@@ -142,6 +153,7 @@ Collected, not sorted or promised yet.
 
 Newest first; details per version in [CHANGELOG.md](../CHANGELOG.md).
 
+- **0.44.0** — A lighter first run (just the first project once a runtime is ready; OpenCode ready as soon as it's installed); Symbio keeps running in the background when its window closes, by default.
 - **0.43.0** — First impressions: progress while a runtime installs (#80) and in the one-line installers, which also say anonymously how far installs get (#83); a folder picker without the PowerShell window (#81); Symbio turns off when its last window closes, unless something needs it on (#82).
 - **0.42.0** — Use the agent runtime already on your computer, as it's set up (#78): the first run offers it first, with the account it's signed in with, and Copilot and Claude Code need only their SDK; quiet hours for notifications (#66, by @murtazox04).
 - **0.41.0** — Codex as a fourth agent runtime (#75): your ChatGPT account (a free one works) or an OpenAI API key, signed in from Settings with a code; agents can't read the runtimes' sign-ins.

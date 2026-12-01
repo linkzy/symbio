@@ -5,6 +5,8 @@ versions follow [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+## [0.44.0]
+
 - **Symbio keeps running in the background when you close its window, by default**: agents working while you're away
   is the point. Turning off with the last window (0.43.0) is now the choice, in Settings → This computer → *Running
   Symbio*; a choice saved there is kept.
