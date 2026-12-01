@@ -249,7 +249,7 @@ export interface MachineLoad {
 export interface MachineSettings {
   /** While overloaded, hold new agent turns (messages between agents wait) until it recovers. */
   holdTurns: boolean;
-  /** Keep Symbio running in the background when its last window closes (autostop.ts). */
+  /** Keep Symbio running in the background when its last window closes (autostop.ts); on by default. */
   keepRunning: boolean;
 }
 
@@ -317,7 +317,7 @@ export class MachineMonitor extends EventEmitter<{ changed: [MachineLoad]; overl
   private samples: { at: number; cpu: number; free: number }[] = [];
   private lastCpu = cpuTimes();
   private overloadedSince: number | null = null;
-  settings: MachineSettings = { holdTurns: false, keepRunning: false };
+  settings: MachineSettings = { holdTurns: false, keepRunning: true };
   /** pid → start time of every agent process seen, so ones whose parent exited are still recognized. */
   private known = new Map<number, number>();
   private lastListing = new Map<number, { cpuTime: number; at: number }>();
@@ -345,7 +345,8 @@ export class MachineMonitor extends EventEmitter<{ changed: [MachineLoad]; overl
 
   async load() {
     const saved = JSON.parse(await fs.readFile(this.settingsFile, "utf8").catch(() => "{}"));
-    this.settings = { holdTurns: saved.holdTurns === true, keepRunning: saved.keepRunning === true };
+    // Running in the background is the point (agents work while the human is away): on unless turned off.
+    this.settings = { holdTurns: saved.holdTurns === true, keepRunning: saved.keepRunning !== false };
   }
 
   async setSettings(next: Partial<MachineSettings>) {

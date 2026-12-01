@@ -113,9 +113,9 @@
   machine and build outputs filling the disk.
 - **Explorer.** The project's folders and files in a tab, read-only, to look at what the team wrote
   without leaving the browser (secrets stay hidden).
-- **Off when you close it.** Closing Symbio's last window turns it off once nothing is working
-  (agents finish first; scheduled work and remote access keep it on), so there's nothing to stop
-  by hand. Keep it running in the background, or turn it off now, in Settings → This computer.
+- **Works while you're away.** Closing Symbio's window leaves it running in the background, so the
+  team keeps working and you come back to the work done. Settings → This computer turns it off now,
+  or makes closing the last window turn it off once nothing is working (agents finish first).
 - **Use it from another device.** Remote access opens a temporary link with an access code; copy
   both at once or share them (to e-mail them to yourself, say), and the interface adapts to a
   phone.

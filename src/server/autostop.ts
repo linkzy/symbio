@@ -1,8 +1,9 @@
-// Symbio turns itself off when its last page is closed, so nobody needs `sym stop` (#82). Browsers
+// Symbio can turn itself off when its last page is closed (#82): when the human turns off "Keep running
+// in the background", which is on by default (agents working while the human is away is the point). Browsers
 // can't ask anything as a tab closes, but the server knows when no page is connected: none on the
 // event stream, and no long poll lately. After a grace period (a reload, a second tab, a blip in
 // the network) Symbio turns off, unless agents are working (it waits for them and says so),
-// scheduled work is set up, remote access is on, or the human chose to keep it running.
+// scheduled work is set up, remote access is on, or it's kept running in the background (the default).
 //
 // A closed page is noticed when its connection closes (at worst at a failed keep-alive), so with
 // the default grace period Symbio turns off about two minutes after its last window closes.

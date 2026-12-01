@@ -5,6 +5,10 @@ versions follow [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+- **Symbio keeps running in the background when you close its window, by default**: agents working while you're away
+  is the point. Turning off with the last window (0.43.0) is now the choice, in Settings → This computer → *Running
+  Symbio*; a choice saved there is kept.
+
 - **A lighter first run.** Once an agent runtime is ready, the Projects page just offers your first project, instead of
   the list of steps. OpenCode is ready as soon as it's installed: its free models need nothing, and other providers can
   be connected later (the first run used to wait for them, and sometimes asked for one while OpenCode was still starting).
