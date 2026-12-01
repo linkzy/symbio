@@ -5,6 +5,8 @@ versions follow [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+## [0.43.0]
+
 - **Symbio turns off when you close it** ([#82](https://github.com/linkzy/symbio/issues/82)). About two minutes after its
   last window closes, once nothing is working: agents that are working finish first (and you're told it stays on until
   then), and scheduled work or remote access keep it on. Settings → This computer → *Running Symbio* keeps it running in

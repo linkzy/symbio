@@ -44,8 +44,8 @@ In this order: first what lets a team run unattended (done: being told when it n
 you, spending limits and scheduled work), then the pieces that open up small issues for anyone (done: settings in
 groups and the whole interface translatable, with a language per issue), then reaching more people (done: installing with one line, a clear first run, notifications worth reading, Linux and macOS, light by default), then more agent CLIs, then features.
 
-**First impressions, before promoting Symbio.** People who try it should understand what's happening and
-come back: nothing that looks stuck, broken or left running.
+✅ **First impressions, before promoting Symbio** (done in 0.43.0). People who try it should understand what's
+happening and come back: nothing that looks stuck, broken or left running.
 - **Progress while a runtime installs** ([#80](https://github.com/linkzy/symbio/issues/80)): a bar (or at least a
   loader) instead of npm's last line.
 - **A folder picker without the PowerShell window** ([#81](https://github.com/linkzy/symbio/issues/81)) on Windows.
@@ -142,6 +142,7 @@ Collected, not sorted or promised yet.
 
 Newest first; details per version in [CHANGELOG.md](../CHANGELOG.md).
 
+- **0.43.0** — First impressions: progress while a runtime installs (#80) and in the one-line installers, which also say anonymously how far installs get (#83); a folder picker without the PowerShell window (#81); Symbio turns off when its last window closes, unless something needs it on (#82).
 - **0.42.0** — Use the agent runtime already on your computer, as it's set up (#78): the first run offers it first, with the account it's signed in with, and Copilot and Claude Code need only their SDK; quiet hours for notifications (#66, by @murtazox04).
 - **0.41.0** — Codex as a fourth agent runtime (#75): your ChatGPT account (a free one works) or an OpenAI API key, signed in from Settings with a code; agents can't read the runtimes' sign-ins.
 - **0.40.0** — Claude Code as a third agent runtime (#74): your Claude subscription, an API key, or Claude on Microsoft Foundry, Amazon Bedrock or Google Vertex AI; sign in from Settings; projects move to and from it like between the other runtimes.
