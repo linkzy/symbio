@@ -27,6 +27,8 @@ export class OpencodeError extends Error {
 
 /** How long after a start an empty model list means "still loading" rather than "no models". */
 const CATALOG_LOAD_MS = 15_000;
+/** How long after a start a "plugins did not finish activating" answer is waited out. */
+const PLUGINS_START_MS = 60_000;
 
 export class OpencodeClient {
   private readonly auth: string;
@@ -41,6 +43,21 @@ export class OpencodeClient {
   }
 
   async request<T = any>(method: string, path: string, body?: unknown, signal?: AbortSignal): Promise<T> {
+    for (;;) {
+      try {
+        return await this.send<T>(method, path, body, signal);
+      } catch (err) {
+        // Right after it starts, OpenCode holds requests while its plugins activate, and on a slow
+        // computer gives up with 503 "Location plugins did not finish activating" (seen on CI with
+        // 2.1.4; locally the first request just takes about a second). It's still starting: wait it out.
+        const starting = err instanceof OpencodeError && err.status === 503 && /finish activating/i.test(err.message);
+        if (!starting || signal?.aborted || Date.now() - this.createdAt > PLUGINS_START_MS) throw err;
+        await new Promise((r) => setTimeout(r, 500));
+      }
+    }
+  }
+
+  private async send<T>(method: string, path: string, body: unknown, signal: AbortSignal | undefined): Promise<T> {
     const res = await fetch(this.baseUrl + path, {
       method,
       headers: {

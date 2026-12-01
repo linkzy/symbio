@@ -105,6 +105,11 @@ Verified on 2.1.4 (the free models of a fresh install; contract test):
   `client.listModels()` waits up to 15 s after a start for a non-empty list. Found by the nightly
   contract run against the newest OpenCode (2026-11-27); with that wait the contract passes on 2.4.2.
 
+- **Requests can fail while plugins activate.** Right after a start, OpenCode holds requests until
+  its plugins have activated; locally (2.1.4) the first `GET /api/model` just takes about a second.
+  On a slow computer it gives up with `503 Location plugins did not finish activating` (seen on the
+  Windows CI runner, 2026-12-01). `client.request()` waits that answer out for up to 60 s after a start.
+
 - **Code mode: Symbio's tools are called from a script.** Agents often call MCP tools through
   OpenCode's `execute` tool: `input.code` is a JavaScript snippet (`await tools.symbio.send_message({…})`,
   sometimes several calls in one step), and the stored part's `state.metadata.toolCalls` lists what it
