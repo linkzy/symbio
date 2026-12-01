@@ -89,12 +89,12 @@ itself. Whoever gets in controls your agents, so keep the link and code to yours
 
 ## Your first project
 
-1. **Get started.** The first time, the Projects page walks you through it, step by step: what
-   your agents run on (an agent runtime: OpenCode, GitHub Copilot CLI, Claude Code or Codex), installed for Symbio (a
-   separate copy in its own folder, which doesn't touch one already on your computer) or, for
-   OpenCode, the one already on your computer; then its models; then git, which is optional (the
-   page can install it on Windows); then your first project. Later, all of it is in **Settings →
-   Agent runtimes**. Connecting the models:
+1. **Get started.** The first time, the Projects page asks only what's still needed: what your
+   agents run on (an agent runtime: OpenCode, GitHub Copilot CLI, Claude Code or Codex), the one
+   already on your computer as it's set up, or a fresh copy for Symbio (in its own folder, which
+   doesn't touch yours); and a sign-in, for a runtime that needs one. As soon as one is ready
+   (OpenCode is, with its free models), it just offers your first project. Later, all of it is in
+   **Settings → Agent runtimes**. Connecting the models:
    - **OpenCode:** its free models work right away, with no account or key. For others, in
      **Settings → Model providers**, add a provider with an API key or a browser sign-in, and
      remove the ones you don't use so the model list stays short.

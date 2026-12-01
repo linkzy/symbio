@@ -230,6 +230,8 @@ export const en = {
   "home.subtitle":
     "Each project gets core, an agent that talks the scope through with you and coordinates the work.",
   "home.newProject": "New project",
+  "home.noProjects.title": "No projects yet",
+  "home.noProjects.body": "Create your first one: pick a folder (empty, or a project you already have) and tell core what you want.",
   "home.connectProvider": "Connect a provider",
   "home.project.paused": "Paused",
   "home.project.needsAttention": "Needs attention",
@@ -1508,7 +1510,7 @@ export const en = {
   "firstRun.runtime.more": "Another runtime, or switching: Settings → Agent runtimes.",
   "firstRun.models.title": "Connect the models your agents use",
   "firstRun.models.later": "After step 1.",
-  "firstRun.models.opencode": "OpenCode comes with free models that need no account: you can start right away. For others, connect a provider (an API key or a sign-in) in Settings → Model providers.",
+  "firstRun.models.opencode": "OpenCode's free models work right away, with no account. Connect other providers later, in Settings → Model providers.",
   "firstRun.models.opencodeReady": "OpenCode has {n} models to use.",
   "firstRun.models.copilot": "GitHub Copilot runs agents on your Copilot subscription's models: sign in with your GitHub account.",
   "firstRun.models.codex": "Codex runs agents on OpenAI's models: sign in with your ChatGPT account (a free one works, with a monthly allowance).",

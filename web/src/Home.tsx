@@ -1,15 +1,15 @@
 import { useEffect, useState } from "react";
 import { AnimatePresence } from "motion/react";
-import { ArrowLeft, ArrowRight, FolderOpen, Plus } from "lucide-react";
+import { ArrowLeft, ArrowRight, FolderOpen, FolderPlus, Plus } from "lucide-react";
 import { api, subscribe, type DocsLocation, type Inspection, type Project, type ProjectConnection, type RuntimeInfo, type RuntimeKind, type RuntimeView } from "./api";
 import { useRuntimes } from "./Runtimes";
-import { FirstRun } from "./FirstRun";
+import { FirstRun, useReadiness } from "./FirstRun";
 import { ConnectionsPicker } from "./ConnectionsPicker";
 import { FolderSummary } from "./FolderSummary";
 import { FolderBrowser } from "./FolderBrowser";
 import { ModelPicker, choiceBody, type ModelChoice } from "./ModelPicker";
 import { ProjectMenu } from "./ProjectMenu";
-import { Avatar, Dialog, timeAgo } from "./ui";
+import { Avatar, Dialog, EmptyState, timeAgo } from "./ui";
 import { useI18n, type MessageKey } from "./i18n";
 
 function baseName(p: string) {
@@ -38,6 +38,8 @@ export function Home({ runtime, create }: { runtime: RuntimeInfo | null; create?
   const { runtimes, reload: reloadRuntimes } = useRuntimes();
   const installed = runtimes?.filter((r) => r.installed) ?? [];
   const canCreate = runtime !== null && installed.length > 0;
+  // Only before the first project: asking OpenCode for its models starts it, and runtimes start only when needed.
+  const { ready } = useReadiness(projects?.length === 0 ? runtimes : null);
 
   // Opened as "#/new" (New project… in the project switcher): open the dialog once it can be used,
   // and drop "new" from the address so closing it, or reloading, doesn't bring it back.
@@ -60,8 +62,26 @@ export function Home({ runtime, create }: { runtime: RuntimeInfo | null; create?
         </button>
       </div>
 
-      {/* No project yet: what Symbio needs, in the order it's done, ending with the first project. */}
-      {projects && projects.length === 0 && runtimes && <FirstRun runtimes={runtimes} reload={reloadRuntimes} onNewProject={() => setCreating(true)} />}
+      {/* No project yet: while something's still needed (a runtime, a sign-in), what Symbio needs in
+          the order it's done; once a runtime is ready, just the first project. */}
+      {projects && projects.length === 0 && runtimes && (ready === true ? (
+        <div className="section" data-testid="no-projects">
+          <EmptyState
+            icon={<FolderPlus size={20} />}
+            title={t("home.noProjects.title")}
+            action={
+              <button className="btn primary" onClick={() => setCreating(true)} disabled={!canCreate}>
+                <Plus size={15} />
+                {t("home.newProject")}
+              </button>
+            }
+          >
+            {t("home.noProjects.body")}
+          </EmptyState>
+        </div>
+      ) : (
+        <FirstRun runtimes={runtimes} reload={reloadRuntimes} onNewProject={() => setCreating(true)} />
+      ))}
 
       {projects && projects.length > 0 && (
         <div className="project-list">

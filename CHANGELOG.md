@@ -5,6 +5,10 @@ versions follow [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+- **A lighter first run.** Once an agent runtime is ready, the Projects page just offers your first project, instead of
+  the list of steps. OpenCode is ready as soon as it's installed: its free models need nothing, and other providers can
+  be connected later (the first run used to wait for them, and sometimes asked for one while OpenCode was still starting).
+
 ## [0.43.0]
 
 - **Symbio turns off when you close it** ([#82](https://github.com/linkzy/symbio/issues/82)). About two minutes after its

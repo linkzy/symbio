@@ -231,6 +231,8 @@ export const ptBR: Partial<Record<MessageKey, string>> = {
   "home.subtitle":
     "Cada projeto recebe o core, um agente que conversa com você sobre o escopo e coordena o trabalho.",
   "home.newProject": "Novo projeto",
+  "home.noProjects.title": "Nenhum projeto ainda",
+  "home.noProjects.body": "Crie o primeiro: escolha uma pasta (vazia, ou de um projeto que você já tem) e diga ao core o que você quer.",
   "home.connectProvider": "Conectar um provedor",
   "home.project.paused": "Pausado",
   "home.project.needsAttention": "Precisa de atenção",
@@ -1509,7 +1511,7 @@ export const ptBR: Partial<Record<MessageKey, string>> = {
   "firstRun.runtime.more": "Outro runtime, ou trocar: Configurações → Runtimes de agentes.",
   "firstRun.models.title": "Conecte os modelos que seus agentes usam",
   "firstRun.models.later": "Depois do passo 1.",
-  "firstRun.models.opencode": "O OpenCode vem com modelos gratuitos que não pedem conta: dá para começar na hora. Para outros, conecte um provedor (uma chave de API ou um login) em Configurações → Provedores de modelos.",
+  "firstRun.models.opencode": "Os modelos gratuitos do OpenCode funcionam na hora, sem conta. Conecte outros provedores depois, em Configurações → Provedores de modelos.",
   "firstRun.models.opencodeReady": "O OpenCode tem {n} modelos para usar.",
   "firstRun.models.copilot": "O GitHub Copilot roda agentes nos modelos da sua assinatura do Copilot: entre com a sua conta do GitHub.",
   "firstRun.models.codex": "O Codex roda agentes nos modelos da OpenAI: entre com a sua conta do ChatGPT (uma gratuita funciona, com uma cota mensal).",

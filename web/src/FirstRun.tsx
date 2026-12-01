@@ -5,8 +5,9 @@ import { useI18n } from "./i18n";
 import { accountLine, ClaudeSignIn, CodexSignIn, ComputerFailed, CopilotSignIn, InstallProgress, size } from "./Runtimes";
 
 /**
- * Whether the runtimes installed can run agents yet: OpenCode needs models (its free ones count),
- * GitHub Copilot, Claude Code and Codex a signed-in account. null while it isn't known.
+ * Whether the runtimes installed can run agents yet: OpenCode as soon as it's installed (its free
+ * models need no account; providers can come later), GitHub Copilot, Claude Code and Codex with a
+ * signed-in account. One that failed to start doesn't count. null while it isn't known.
  */
 export function useReadiness(runtimes: RuntimeView[] | null): { ready: boolean | null; models: Record<string, number | null> } {
   const installed = runtimes?.filter((r) => r.installed) ?? [];
@@ -31,7 +32,8 @@ export function useReadiness(runtimes: RuntimeView[] | null): { ready: boolean |
   const models: Record<string, number | null> = {};
   for (const r of installed) models[r.kind] = r.kind === "opencode" ? openCodeModels : r.login ? 1 : r.state === "running" ? 0 : null;
   if (!runtimes) return { ready: null, models };
-  const ready = installed.some((r) => (models[r.kind] ?? 0) > 0);
+  const failed = (r: RuntimeView) => r.state === "crashed" && !!r.error;
+  const ready = installed.some((r) => !failed(r) && (r.kind === "opencode" || (models[r.kind] ?? 0) > 0));
   const unknown = installed.some((r) => models[r.kind] === null);
   return { ready: ready ? true : unknown ? null : false, models };
 }
@@ -149,16 +151,7 @@ export function FirstRun({ runtimes, reload, onNewProject }: { runtimes: Runtime
             installed.map((r) =>
               r.kind === "opencode" ? (
                 <div key={r.kind} className="small">
-                  {(models.opencode ?? 0) > 0 ? (
-                    t("firstRun.models.opencodeReady", { n: models.opencode ?? 0 })
-                  ) : (
-                    <div className="stack" style={{ gap: 8 }}>
-                      <span>{t("firstRun.models.opencode")}</span>
-                      <a className="btn sm primary" href="#/settings/agents" style={{ alignSelf: "flex-start" }}>
-                        {t("home.connectProvider")}
-                      </a>
-                    </div>
-                  )}
+                  {(models.opencode ?? 0) > 0 ? t("firstRun.models.opencodeReady", { n: models.opencode ?? 0 }) : t("firstRun.models.opencode")}
                 </div>
               ) : r.kind === "copilot" ? (
                 <div key={r.kind} className="small stack" style={{ gap: 6 }}>

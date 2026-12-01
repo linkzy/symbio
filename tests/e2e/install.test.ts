@@ -76,12 +76,14 @@ test("a first run asks for an agent runtime, installs the one chosen, and offers
   await progress.locator(".progress-fill").waitFor();
   await card.locator('[data-testid="install-progress"][data-phase="unpacking"]', { hasText: "Unpacking and finishing" }).waitFor();
   // Installed, then the models: the stand-ins come with them (OpenCode's provider, Copilot signed in).
-  await firstRun.locator('li[data-step="runtime"].done', { hasText: `${LABEL[RUNTIME]} · installed for Symbio` }).waitFor({ timeout: 20_000 });
-  await firstRun.locator('li[data-step="models"].done').waitFor({ timeout: 20_000 });
+  // Ready (OpenCode's free models, the stand-ins signed in): the steps give way to the first project.
+  const noProjects = page.locator('[data-testid="no-projects"]');
+  await noProjects.locator("text=No projects yet").waitFor({ timeout: 20_000 });
+  assert.equal(await page.locator('[data-testid="first-run"]').count(), 0, "no checklist once ready");
   assert.ok(existsSync(path.join(symbio.root, "home", "runtimes", RUNTIME, "runtime.json")), "installed in Symbio's folder");
 
   // New project, from the last step: only the installed runtime.
-  await firstRun.locator('li[data-step="project"] button', { hasText: "New project" }).click();
+  await noProjects.locator("button", { hasText: "New project" }).click();
   await page.getByPlaceholder("my-project", { exact: false }).fill(symbio.folder("first"));
   await page.locator("button.btn.primary", { hasText: "Continue" }).click();
   await page.locator(".runtime-choice .choice", { hasText: LABEL[RUNTIME] }).waitFor();
@@ -207,8 +209,7 @@ test("a runtime already on the computer comes first, and is used as it's set up:
   await card.locator("p", { hasText: RUNTIME === "copilot" || RUNTIME === "claude" ? "it only downloads a small connector" : "nothing to install, no new sign-in" }).waitFor();
   assert.equal(await firstRun.locator("details.runtime-fresh").getAttribute("open"), null, "a fresh copy is folded away");
   await card.getByRole("button", { name: `Use ${LABEL[RUNTIME]}` }).click();
-  await firstRun.locator('li[data-step="runtime"].done', { hasText: `${LABEL[RUNTIME]} · the one on this computer` }).waitFor({ timeout: 20_000 });
-  await firstRun.locator('li[data-step="models"].done').waitFor({ timeout: 20_000 });
+  await page.locator('[data-testid="no-projects"]', { hasText: "No projects yet" }).waitFor({ timeout: 20_000 });
 
   const own = path.join(root, "home", "runtimes", RUNTIME);
   if (RUNTIME === "copilot" || RUNTIME === "claude") {
@@ -247,8 +248,7 @@ test("a runtime on the computer that doesn't start with this Symbio offers Symbi
   const failed = page.locator('[data-testid="first-run"] [data-testid="computer-failed"]');
   await failed.locator(".error", { hasText: `${LABEL[RUNTIME]} on this computer didn't start with Symbio` }).waitFor({ timeout: 30_000 });
   await failed.getByRole("button", { name: /Use Symbio's own copy instead/ }).click();
-  await page.locator('[data-testid="first-run"] li[data-step="runtime"].done', { hasText: `${LABEL[RUNTIME]} · installed for Symbio` }).waitFor({ timeout: 20_000 });
-  await page.locator('[data-testid="first-run"] li[data-step="models"].done').waitFor({ timeout: 30_000 });
+  await page.locator('[data-testid="no-projects"]', { hasText: "No projects yet" }).waitFor({ timeout: 30_000 });
   assert.equal((await symbio.call("GET", "/runtime/settings")).fromComputer[RUNTIME], undefined, "back to Symbio's own");
   assert.deepEqual((page as any).errors, []);
 });
@@ -281,8 +281,7 @@ test("first run with Claude Code signed out: the models step signs in to Claude"
   await models.getByRole("button", { name: "Sign in to Claude" }).click();
   await models.getByRole("link", { name: "Open the sign-in page" }).waitFor();
   assert.equal(await models.getByRole("link", { name: "Open the sign-in page" }).getAttribute("href"), "https://claude.ai/oauth/authorize?fake=1");
-  await models.locator(".copilot-login", { hasText: "Using e2e@example.com" }).waitFor({ timeout: 20_000 });
-  await page.locator('li[data-step="models"].done').waitFor({ timeout: 20_000 });
+  await page.locator('[data-testid="no-projects"]', { hasText: "No projects yet" }).waitFor({ timeout: 20_000 });
   assert.deepEqual((page as any).errors, []);
 });
 
@@ -299,7 +298,6 @@ test("first run with Codex signed out: the models step signs in to ChatGPT with 
   await models.getByRole("button", { name: "Sign in with ChatGPT" }).click();
   await models.locator("code.device-code", { hasText: "FAKE-5678" }).waitFor();
   assert.equal(await models.getByRole("link", { name: "Open the sign-in page" }).getAttribute("href"), "https://auth.openai.com/codex/device");
-  await models.locator(".copilot-login", { hasText: "e2e@example.com (ChatGPT free)" }).waitFor({ timeout: 20_000 });
-  await page.locator('li[data-step="models"].done').waitFor({ timeout: 20_000 });
+  await page.locator('[data-testid="no-projects"]', { hasText: "No projects yet" }).waitFor({ timeout: 20_000 });
   assert.deepEqual((page as any).errors, []);
 });

@@ -136,7 +136,8 @@ browser's. To add a language:
   credentials are never touched.
 - Git behavior (worktrees, merges, conflicts, restoring workspaces) is tested against real
   temporary repositories in `tests/workspaces.test.ts`.
-- `tests/e2e/install.test.ts` covers the first run (each step, installing a runtime, using the
+- `tests/e2e/install.test.ts` covers the first run (the steps while something's needed, then only
+  the first project once a runtime is ready; installing a runtime, using the
   runtime already on the computer with its account, falling back to Symbio's copy when it doesn't
   start). The PATH tests build temporary stand-in executables (npm-style shims on Windows) and a
   PATH without your own runtimes, and read accounts from a temporary home
