@@ -65,6 +65,11 @@ between the plan and the merged work, without giving up the plan you approve.
 - **Smaller tasks for helpers on smaller models** ([#88](https://github.com/linkzy/symbio/issues/88)), planned on
   core's stronger model.
 
+**Working from anywhere**
+- **Edit, create and delete files from the browser** ([#89](https://github.com/linkzy/symbio/issues/89)): save a text
+  file from the viewer, new file or folder and delete in the Explorer, and set a `.env`'s values remotely when an
+  agent asks for them, write-only, so the values never reach the browser.
+
 1. ✅ **Claude Code as an agent runtime.** ([#74](https://github.com/linkzy/symbio/issues/74)) Done in 0.40.0: through
    the Claude Agent SDK, behind `AgentRuntime` like GitHub Copilot CLI, so people who pay for Claude can use Symbio without
    switching tools.
