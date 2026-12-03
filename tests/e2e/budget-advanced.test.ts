@@ -1,6 +1,7 @@
 // The advanced budget (Project settings → Budget → Advanced): limits for core and for the helpers,
 // per model here. At a helpers' model limit the team goes on: an unpinned helper moves to another
-// model, a pinned one waits; raising the limit lets it go on. Models without a price can't get one.
+// model, a pinned one waits; raising the limit lets it go on. Under a budget, models without a price
+// (or, per model, without a limit) aren't used, and a budget leaving a side no model can't be saved.
 import assert from "node:assert/strict";
 import { after, before, test } from "node:test";
 import { closeBrowser, FLAKY_MODEL, idle, MODEL, MODEL_2, openPage, openProjectSettings, projectWithCore, startSymbio, until, type Symbio } from "./harness.js";
@@ -40,10 +41,15 @@ test("a helpers' model limit moves unpinned helpers off it and holds pinned ones
   await section.getByRole("radio", { name: "Advanced" }).click();
   const helpers = section.locator('[data-testid="budget-helpers"]');
   await helpers.getByRole("radio", { name: "Per model" }).click();
-  // A model without a price can't have a limit: its fields are off, and it says why.
+  // A model without a price can't have a limit (its fields are off), and isn't used; per model, neither is one
+  // without a limit: with none set, the helpers would have no model, so it can't be saved.
   assert.equal(await helpers.getByLabel(`Helpers: ${UNPRICED}, In all`).isDisabled(), true);
-  await helpers.locator("tr", { hasText: UNPRICED }).getByText("Set this model's price before giving it a budget.").waitFor();
+  await helpers.locator("tr", { hasText: UNPRICED }).getByText(/^No price: not used/).waitFor();
+  await helpers.getByText("The helpers would have no model they can use under this budget").waitFor();
+  assert.equal(await section.getByRole("button", { name: "Save", exact: true }).isDisabled(), true);
   await helpers.getByLabel(`Helpers: ${MODEL}, In all`).fill(String(limit));
+  await helpers.locator("tr", { hasText: MODEL_2 }).getByText("No limit: not used").waitFor();
+  await helpers.getByLabel(`Helpers: ${MODEL_2}, In all`).fill("100");
   await section.getByRole("button", { name: "Save", exact: true }).click();
   await until("the limit to be saved", async () => (await symbio.call("GET", `/projects/${project.id}`)).budget?.helpers?.rows?.[MODEL]?.total === limit);
 
@@ -52,10 +58,12 @@ test("a helpers' model limit moves unpinned helpers off it and holds pinned ones
   await until("the pinned helper to wait", async () => (await agentNamed(project.id, "steady")).budgetHeld === true);
   const after = await symbio.call("GET", `/projects/${project.id}`);
   assert.ok(!after.paused, "the team goes on");
-  assert.deepEqual(after.budgetState.blocked, { helpers: [MODEL] });
+  assert.deepEqual(after.budgetState.blocked.helpers, [MODEL, UNPRICED].sort(), "used up, and without a price");
   assert.equal(after.agents.find((a: any) => a.role === "coordinator").model, MODEL, "core's use of it isn't limited");
   const log = async () => (await symbio.call("GET", `/projects/${project.id}/log`)).filter((m: any) => m.kind === "budget").map((m: any) => m.text as string);
-  assert.match((await log()).at(-1)!, /^The helpers' budget for .* is reached .*: the helpers won't use .* until you raise the limit/);
+  const said = await log();
+  assert.ok(said.some((t: string) => /^The helpers' budget for .* is reached .*: the helpers won't use .* until you raise the limit/.test(t)), said.join("\n"));
+  assert.ok(said.some((t: string) => t.startsWith(`Budget: the helpers can't use ${UNPRICED}: without a price`)), said.join("\n"));
   await helpers.locator("tr", { hasText: MODEL }).first().getByText("limit reached, not in use").waitFor();
 
   // Raised: the pinned helper goes on, on its own model.

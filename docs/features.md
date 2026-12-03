@@ -140,7 +140,9 @@
   means you want it to go on. The *Advanced* mode adds limits for core and for the helpers, each as
   one limit or per provider or per model (keep the expensive models for core, give the helpers' cheap
   ones their own daily allowance): a side's own limit pauses the team; a provider's or model's limit
-  only stops that side using it, and the agents on it move to another model.
+  only stops that side using it, and the agents on it move to another model. Under any budget only
+  models Symbio can count are used: with a price ($0 for one a subscription covers) and, per provider
+  or model, with a limit; a budget that would leave core or the helpers no model can't be saved.
 - **Helpers at a time.** A cap on how many helpers core may have at once (Project settings → Team),
   to spend less: past it, core gives new work to the helpers it has or stops one first. You can
   still add helpers yourself.

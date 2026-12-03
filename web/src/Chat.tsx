@@ -364,8 +364,8 @@ export function Chat({ project, agent }: { project: Project; agent: Agent }) {
                 onChange={(e) => api.setAgentModel(project.id, agent.id, e.target.value).catch((err) => alert(err.message))}
               >
                 {[...new Set([agent.model, ...modelsForRole(project, agent.role)])].map((m) => (
-                  <option key={m} value={m} disabled={!modelsForRole(project, agent.role).includes(m)}>
-                    {m}
+                  <option key={m} value={m} disabled={!modelsForRole(project, agent.role).includes(m) || blockedFor(project, agent.role).includes(m)}>
+                    {blockedFor(project, agent.role).includes(m) ? `${m} — ${t("budget.notUsable")}` : m}
                   </option>
                 ))}
               </select>
@@ -1051,4 +1051,9 @@ function PinButton({ project, agent }: { project: Project; agent: Agent }) {
       {pinned ? <Pin size={12} /> : <PinOff size={12} />}
     </button>
   );
+}
+
+/** Models the budget keeps this role from (no price, no limit, or used up). */
+function blockedFor(project: Project, role: Agent["role"]): string[] {
+  return project.budgetState?.blocked?.[role === "coordinator" ? "core" : "helpers"] ?? [];
 }

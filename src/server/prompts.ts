@@ -321,7 +321,7 @@ function budgetLine(project: Project): string {
     else {
       perModel = true;
       const rows = Object.entries(s.rows ?? {}).map(([row, l]) => `${s.by === "provider" ? `${row}'s models` : row}: ${pair(l, "in all")}`);
-      parts.push(`for ${who}, ${rows.join("; ")}`);
+      parts.push(rows.length ? `for ${who}, ${rows.join("; ")}` : `no ${s.by} with a limit for ${who} yet`);
     }
   }
   if (!parts.length) return "";
@@ -329,7 +329,9 @@ function budgetLine(project: Project): string {
     `**Budget:** ${parts.join(". ")}; in the estimated cost of the models' use. Symbio warns you near a limit and pauses the team when ` +
     "a limit for the project, core or the helpers is reached" +
     (perModel ? "; at a provider's or model's limit, that side stops using it (agents on it move to another allowed model)" : "") +
-    ". Spend where it matters: no helpers or expensive models for work that doesn't need them."
+    ". Under a budget only models Symbio can count are used: ones with a price" +
+    (perModel ? " and, where limits are per provider or model, a limit" : "") +
+    " (Symbio refuses the others and moves agents off them). Spend where it matters: no helpers or expensive models for work that doesn't need them."
   );
 }
 

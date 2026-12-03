@@ -147,6 +147,7 @@ function sides(budget: Project["budget"], start = new Date(2026, 10, 25, 10).get
   let now = start;
   const human: string[] = [];
   const events: string[] = [];
+  let enforced = 0;
   const list = (side: "core" | "helpers") =>
     Object.entries(used[side]).map(([model, n]) => ({ model, usage: { ...emptyUsage(), input: n }, price: unpriced.has(model) ? null : price }));
   const budgets = new Budgets(
@@ -154,7 +155,13 @@ function sides(budget: Project["budget"], start = new Date(2026, 10, 25, 10).get
       projects: () => [project],
       spent: async () => {
         const all = [...list("core"), ...list("helpers")];
-        return { cost: all.reduce((s, m) => s + (m.price ? m.usage.input : 0), 0), models: all, sides: { core: list("core"), helpers: list("helpers") }, reliable: true };
+        return {
+          cost: all.reduce((s, m) => s + (m.price ? m.usage.input : 0), 0),
+          models: all,
+          sides: { core: list("core"), helpers: list("helpers") },
+          priced: (m: string) => !unpriced.has(m),
+          reliable: true,
+        };
       },
       pause: async (p) => {
         p.paused = true;
@@ -169,7 +176,7 @@ function sides(budget: Project["budget"], start = new Date(2026, 10, 25, 10).get
       tellCore: async () => {},
       save: async () => {},
       modelsOf: (_p, side) => (side === "core" ? ["anthropic/opus", "deepseek/chat"] : ["deepseek/chat", "deepseek/coder", "local/free"]),
-      enforce: async (p) => void events.push(`enforce ${JSON.stringify(p.budgetState?.blocked ?? {})}`),
+      enforce: async () => void enforced++,
     },
     () => now,
   );
@@ -178,10 +185,13 @@ function sides(budget: Project["budget"], start = new Date(2026, 10, 25, 10).get
     budgets,
     human,
     events,
+    enforced: () => enforced,
+    blocked: () => project.budgetState?.blocked ?? {},
     use: async (side: "core" | "helpers", model: string, n: number) => {
       used[side][model] = n;
       await budgets.check(project);
     },
+    price: (model: string) => unpriced.delete(model),
     later: (ms: number) => (now += ms),
   };
 }
@@ -204,18 +214,21 @@ test("advanced: the helpers' own daily limit pauses the team, counting only the 
 test("advanced: a model's limit stops that side using it, without pausing; a new day frees it", async () => {
   const s = sides({ helpers: { by: "model", rows: { "deepseek/chat": { daily: 1 } } }, core: { by: "single", total: 100 } });
   await s.use("helpers", "deepseek/chat", 0);
+  // Per model, a model without a limit (or a price) isn't used at all.
+  assert.deepEqual(s.blocked(), { helpers: ["deepseek/coder", "local/free"] });
   await s.use("core", "deepseek/chat", 5); // core's use of the same model doesn't count for the helpers
-  assert.deepEqual(s.events, []);
+  const before = s.enforced();
   await s.use("helpers", "deepseek/chat", 1.5);
-  assert.deepEqual(s.events, ['enforce {"helpers":["deepseek/chat"]}'], "the team goes on");
-  assert.equal(s.project.paused, undefined);
+  assert.deepEqual(s.blocked(), { helpers: ["deepseek/chat", "deepseek/coder", "local/free"] });
+  assert.equal(s.enforced(), before + 1);
+  assert.deepEqual(s.events, [], "the team goes on");
   assert.match(s.human.at(-1)!, /^The helpers' budget for deepseek\/chat today is reached \(\$1\.50 of \$1\): the helpers won't use deepseek\/chat until tomorrow/);
   await s.use("helpers", "deepseek/chat", 1.6);
-  assert.equal(s.events.length, 1, "said and enforced once");
+  assert.equal(s.enforced(), before + 1, "said and enforced once");
 
   s.later(24 * 3600_000);
   await s.use("helpers", "deepseek/chat", 1.6);
-  assert.deepEqual(s.events.at(-1), "enforce {}");
+  assert.deepEqual(s.blocked(), { helpers: ["deepseek/coder", "local/free"] });
   assert.equal(s.human.at(-1), "Budget: the helpers can use deepseek/chat again.");
 });
 
@@ -223,18 +236,33 @@ test("advanced: a provider's limit covers all its models for that side; raising 
   const s = sides({ helpers: { by: "provider", rows: { deepseek: { total: 3 } } } });
   await s.use("helpers", "local/free", 100); // no price: not counted
   await s.use("helpers", "deepseek/chat", 2);
-  assert.deepEqual(s.events, []);
+  assert.deepEqual(s.blocked(), { helpers: ["local/free"] });
   await s.use("helpers", "deepseek/coder", 1);
-  assert.deepEqual(s.events, ['enforce {"helpers":["deepseek/chat","deepseek/coder"]}']);
+  assert.deepEqual(s.blocked(), { helpers: ["deepseek/chat", "deepseek/coder", "local/free"] });
   assert.match(s.human.at(-1)!, /the helpers won't use deepseek's models until you raise the limit/);
   s.project.budget = { helpers: { by: "provider", rows: { deepseek: { total: 10 } } } };
   await s.budgets.check(s.project);
-  assert.deepEqual(s.events.at(-1), "enforce {}");
+  assert.deepEqual(s.blocked(), { helpers: ["local/free"] });
   const status = await s.budgets.status(s.project);
   assert.deepEqual(
     status.sides.helpers.models.map((m: any) => [m.model, m.priced, m.spent]),
     [["deepseek/chat", true, 2], ["deepseek/coder", true, 1], ["local/free", false, 0]],
   );
+});
+
+test("with any budget, models without a price aren't used, and the human is told why; a price frees them", async () => {
+  const s = sides(undefined);
+  await s.use("helpers", "deepseek/chat", 1);
+  assert.deepEqual(s.blocked(), {}, "no budget, no rule");
+  s.project.budget = { total: 10 };
+  await s.budgets.check(s.project);
+  assert.deepEqual(s.blocked(), { helpers: ["local/free"] });
+  assert.deepEqual(s.project.budgetState?.uncovered, { helpers: { "local/free": "price" } });
+  assert.match(s.human.at(-1)!, /^Budget: the helpers can't use local\/free: without a price Symbio can't count it/);
+  s.price("local/free"); // a $0 price counts too
+  await s.budgets.check(s.project);
+  assert.deepEqual(s.blocked(), {});
+  assert.equal(s.human.at(-1), "Budget: the helpers can use local/free again.");
 });
 
 test("money reads like money", () => {

@@ -31,7 +31,7 @@ import type { Team } from "./team.js";
 import type { Connections } from "./connections.js";
 import { describeSchedule } from "./schedule.js";
 import { averageDailyUsage, modelsUsed, projectUsage, type Price } from "./costs.js";
-import { budgetBlocked, defaultModel, globalDir, modelsFor, type SideBudget } from "./store.js";
+import { budgetBlocked, budgetWhy, defaultModel, globalDir, modelsFor, type SideBudget } from "./store.js";
 
 // Debug routes pass OpenCode responses through, which can contain provider keys.
 const DEBUG = process.env.SYMBIO_DEBUG === "1";
@@ -1427,7 +1427,7 @@ export function createApi(store: Store, runtime: OpencodeRuntime, team: Team, co
     }
     if (agent.status === "stopped") return c.json({ error: `${agent.name} is stopped.` }, 400);
     if (budgetBlocked(project, agent.role).includes(model)) {
-      return c.json({ error: `${agent.role === "coordinator" ? "Core's" : "The helpers'"} budget for ${model} is used: raise it in the project's settings (Budget), or pick another model.` }, 400);
+      return c.json({ error: `${model} can't be used under the budget: ${budgetWhy(project, agent.role, model)}. See the project's settings (Budget), or pick another model.` }, 400);
     }
     if (model !== agent.model) await team.setModel(project, agent, model);
     return c.json(project);

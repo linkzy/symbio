@@ -16,9 +16,9 @@ import { PlanStore, type Task, type TaskInput, type TaskStatus } from "./plan.js
 import type { RemoteOps } from "./remote.js";
 import { coordinatorBrief, kickoffMessage, modeNote, reviewerBrief, workerBrief } from "./prompts.js";
 import { git } from "./git.js";
-import { budgetBlocked, defaultModel, globalDir, modelsFor, newId, usableModels, type Agent, type Autonomy, type Budget, type CoreMode, type Depth, type HelperWorkspace, type ReviewBy, type LoggedMessage, type MessageKind, type Project, type SideBudget, type Store } from "./store.js";
+import { budgetBlocked, budgetWhy, defaultModel, globalDir, modelsFor, newId, usableModels, type Agent, type Autonomy, type Budget, type CoreMode, type Depth, type HelperWorkspace, type ReviewBy, type LoggedMessage, type MessageKind, type Project, type SideBudget, type Store } from "./store.js";
 import { accountUsage, emptyUsage, Pricing } from "./costs.js";
-import { Budgets } from "./team/budget.js";
+import { Budgets, hasBudget, uncoveredReason } from "./team/budget.js";
 import { Schedules } from "./team/schedules.js";
 import { StartOffers } from "./team/start-offer.js";
 import { AGENT_UPDATES, unseenUpdates, updatesNote } from "./updates.js";
@@ -382,7 +382,8 @@ export class Team implements TeamCore {
         const clean = pair(limits as { total?: unknown; daily?: unknown }, `${who} on ${row}`);
         if (Object.keys(clean).length) rows[row] = clean;
       }
-      return Object.keys(rows).length ? { by: b.by, rows } : undefined;
+      // Kept even without rows: per provider or model, a model without a limit isn't used.
+      return { by: b.by, rows };
     };
     const core = side(budget?.core, "core");
     const helpers = side(budget?.helpers, "the helpers");
@@ -391,6 +392,21 @@ export class Team implements TeamCore {
       ...(core ? { core } : {}),
       ...(helpers ? { helpers } : {}),
     };
+    // With a budget, only models it can count (and limit) are used: core and the helpers each need one left.
+    if (hasBudget(clean)) {
+      const spending = await this.pricing.spending(project);
+      if (spending.reliable) {
+        for (const [side, role, name] of [["core", "coordinator", "Core"], ["helpers", "worker", "The helpers"]] as const) {
+          const models = modelsFor(project, role);
+          if (models.some((m) => !uncoveredReason(clean, side, m, spending.priced(m)))) continue;
+          const reasons = models.map((m) => `${m} (${uncoveredReason(clean, side, m, spending.priced(m)) === "price" ? "no price" : "no limit"})`);
+          throw new Error(
+            `${name} would have no model ${side === "core" ? "it" : "they"} can use under this budget: ${reasons.join(", ")}. ` +
+              "Give one a limit, or set its price in Settings → Model prices ($0 for one your subscription covers).",
+          );
+        }
+      }
+    }
     if (Object.keys(clean).length) {
       if (budget?.warnAt && budget.warnAt !== 80) clean.warnAt = budget.warnAt;
       project.budget = clean;
@@ -642,7 +658,8 @@ export class Team implements TeamCore {
     }
     if (!usable.includes(model)) {
       throw new Error(
-        `The helpers' budget for ${model} is used.` + (usable.length ? ` Helpers may use: ${usable.join(", ")}` : " Every model helpers may use is over its budget: wait, or ask the human to raise it."),
+        `Helpers can't use ${model} under the budget: ${budgetWhy(project, "worker", model)}.` +
+          (usable.length ? ` Helpers may use: ${usable.join(", ")}` : " No model helpers may use is within the budget now: wait, or ask the human."),
       );
     }
 
@@ -1351,7 +1368,7 @@ export class Team implements TeamCore {
           agent.problem = null;
           this.setStatus(project, agent, "idle");
           await this.store.update(project);
-          await this.system(project, agent, `Symbio: ${agent.model} can be used again (budget). Continue where you left off.`);
+          await this.system(project, agent, `Symbio: ${agent.model} can be used under the budget again. Continue where you left off.`);
           continue;
         }
         const next = agent.modelPinned ? undefined : usableModels(project, agent.role)[0];
@@ -1363,15 +1380,18 @@ export class Team implements TeamCore {
           agent.problem = null;
           await this.setModel(project, agent, next);
           if (held || agent.status === "error") this.setStatus(project, agent, "idle");
-          await this.system(project, agent, `Symbio: the budget for ${previous} is used, so you were switched to ${next}.${busy || held ? " Continue where you left off." : ""}`, busy || held);
+          await this.system(project, agent, `Symbio: you can't use ${previous} under the budget (${budgetWhy(project, agent.role, previous)}), so you were switched to ${next}.${busy || held ? " Continue where you left off." : ""}`, busy || held);
           continue;
         }
         if (agent.budgetHeld) continue;
         if (busy) await this.rt(agent).interrupt(agent.sessionId).catch(() => {});
         agent.budgetHeld = true;
         agent.problem = agent.modelPinned
-          ? `The budget for ${agent.model} is used and ${agent.name} is pinned to it: it waits until the model can be used again (a new day or a raised limit), or unpin it.`
-          : `The budget for every model ${agent.name} may use is used: it waits until one can be used again (a new day or a raised limit).`;
+          ? `${agent.model} can't be used under the budget (${budgetWhy(project, agent.role, agent.model)}) and ${agent.name} is pinned to it: it waits until it can (a price, a limit, a new day or a raised limit), or unpin it.`
+          : `No model ${agent.name} may use is within the budget now (${agent.model}: ${budgetWhy(project, agent.role, agent.model)}): it waits until one is (a price, a limit, a new day or a raised limit).`;
+        if (agent.role === "coordinator") {
+          await this.log(project, { from: "symbio", to: "human", kind: "alert", text: `core is waiting: ${agent.problem} See the project's settings (Budget).` });
+        }
         this.setStatus(project, agent, "error");
         await this.store.update(project);
         bus.publish({ type: "project.updated", projectId: project.id });

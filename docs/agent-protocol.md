@@ -154,7 +154,10 @@ being merged (unless core forces the merge).
   ones (or any with nothing left) with `agent.budgetHeld` (status error; messages to them are added as
   notes, not turns) and wakes them once the model is usable (a new day, a raised limit). `spawn_agent`
   and the model picker refuse blocked models; model fallback skips them. Each side's day starts from
-  `budgetState.sideTokens`.
+  `budgetState.sideTokens`. With any budget (`hasBudget`), models it can't count are blocked too
+  (`uncoveredReason`, kept in `budgetState.uncovered` with the reason): no price (a $0 one counts), or,
+  for a side counted per provider or model, no limit for it. `setBudget` refuses a budget that leaves
+  core or the helpers no model; a held core is reported to the human as an alert.
 - **Helpers at a time** (Project settings → Team; `Project.maxHelpers`): `spawn_agent` refuses a helper
   past it (helpers not stopped count; one-off reviewers don't; the human can still create one past it),
   saying to reuse one (`assign_task`) or stop one first. core's brief states it.

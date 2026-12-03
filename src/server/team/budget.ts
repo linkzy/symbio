@@ -113,6 +113,24 @@ interface Limit {
   effect: "team" | { side: BudgetSide; models: string[]; what: string };
 }
 
+/** Whether the project has a budget at all: then only models it can count (and, per row, limit) are used. */
+export function hasBudget(b: Budget | undefined | null): boolean {
+  return !!b && !!(b.total || b.daily || b.core || b.helpers);
+}
+
+/**
+ * Why a side can't use a model under the budget, whatever was spent: it has no price (Symbio can't
+ * count it; a $0 price counts), or the side's budget is per provider or model and it has no limit.
+ */
+export function uncoveredReason(budget: Budget | undefined | null, side: BudgetSide, model: string, priced: boolean): "price" | "limit" | null {
+  if (!hasBudget(budget)) return null;
+  if (!priced) return "price";
+  const b = budget![side];
+  if (!b || b.by === "single") return null;
+  const row = b.rows?.[b.by === "provider" ? providerOf(model) : model];
+  return row && (row.total || row.daily) ? null : "limit";
+}
+
 const who = (side: BudgetSide) => (side === "core" ? "core" : "the helpers");
 const whose = (side: BudgetSide) => (side === "core" ? "core's" : "the helpers'");
 
@@ -164,7 +182,7 @@ export class Budgets {
         return [side, { spent: costIn(used), today: costIn(used, start), models }];
       }),
     );
-    return { budget: project.budget ?? null, spent: spending.cost, today, pausedFor: state?.pausedFor ?? null, blocked: state?.blocked ?? null, sides };
+    return { budget: project.budget ?? null, spent: spending.cost, today, pausedFor: state?.pausedFor ?? null, blocked: state?.blocked ?? null, uncovered: state?.uncovered ?? null, sides };
   }
 
   /** One check at a time per project (usage arrives in bursts); a check asked for meanwhile runs after. */
@@ -345,17 +363,43 @@ export class Budgets {
       }
     }
 
-    // The models each side can't use now: those of a provider's or model's limit that's reached.
+    // The models each side can't use now: those of a provider's or model's limit that's reached, and,
+    // with a budget, those it can't cover (no price, or no limit in a budget per provider or model).
+    const priced = spending.priced ?? ((m: string) => spending.models.some((x) => x.model === m && !!x.price));
+    const uncovered: Partial<Record<BudgetSide, Record<string, "price" | "limit">>> = {};
     const blocked: Partial<Record<BudgetSide, string[]>> = {};
-    for (const l of limits) {
-      if (l.effect === "team" || l.spent < l.limit) continue;
-      blocked[l.effect.side] = [...new Set([...(blocked[l.effect.side] ?? []), ...l.effect.models])].sort();
+    for (const side of SIDES) {
+      for (const model of this.modelsOf(project, side, spending)) {
+        const why = uncoveredReason(project.budget, side, model, priced(model));
+        if (why) (uncovered[side] ??= {})[model] = why;
+      }
+      const models = [...Object.keys(uncovered[side] ?? {}), ...limits.flatMap((l) => (l.effect !== "team" && l.effect.side === side && l.spent >= l.limit ? l.effect.models : []))];
+      if (models.length) blocked[side] = [...new Set(models)].sort();
     }
     const before = state.blocked ?? {};
+    const beforeUncovered = state.uncovered ?? {};
+    if (JSON.stringify(beforeUncovered) !== JSON.stringify(uncovered)) {
+      if (Object.keys(uncovered).length) state.uncovered = uncovered;
+      else delete state.uncovered;
+      changed = true;
+    }
     if (SIDES.some((side) => (before[side] ?? []).join() !== (blocked[side] ?? []).join())) {
       for (const side of SIDES) {
         const freed = (before[side] ?? []).filter((m) => !(blocked[side] ?? []).includes(m));
         if (freed.length) await this.host.tellHuman(project, `Budget: ${who(side)} can use ${freed.join(", ")} again.`);
+        const fresh = Object.entries(uncovered[side] ?? {}).filter(([m]) => !(before[side] ?? []).includes(m));
+        const noPrice = fresh.filter(([, why]) => why === "price").map(([m]) => m);
+        const noLimit = fresh.filter(([, why]) => why === "limit").map(([m]) => m);
+        if (noPrice.length) {
+          await this.host.tellHuman(
+            project,
+            `Budget: ${who(side)} can't use ${noPrice.join(", ")}: without a price Symbio can't count ${noPrice.length === 1 ? "it" : "them"} against the budget. ` +
+              "Set a price in Settings → Model prices ($0 for one your subscription covers).",
+          );
+        }
+        if (noLimit.length) {
+          await this.host.tellHuman(project, `Budget: ${who(side)} can't use ${noLimit.join(", ")}: ${whose(side)} budget has no limit for ${noLimit.length === 1 ? "it" : "them"}. Give ${noLimit.length === 1 ? "it" : "them"} one in the project's settings (Budget).`);
+        }
       }
       if (Object.keys(blocked).length) state.blocked = blocked;
       else delete state.blocked;

@@ -287,8 +287,13 @@ export interface BudgetState {
    * ("total", "daily") or a side's ("core-total", "helpers-daily"…).
    */
   pausedFor?: string;
-  /** Models a side can't use now: a provider's or model's limit for it is reached. */
+  /** Models a side can't use now: a provider's or model's limit for it is reached, or it's uncovered. */
   blocked?: Partial<Record<BudgetSide, string[]>>;
+  /**
+   * Of those, the ones the budget can't cover at all: no price (Symbio can't count them), or no limit
+   * for them in a side's budget per provider or model. Usable once given one.
+   */
+  uncovered?: Partial<Record<BudgetSide, Record<string, "price" | "limit">>>;
 }
 
 export interface ProjectConnection {
@@ -558,6 +563,12 @@ export function modelsFor(project: Pick<Project, "allowedModels" | "coreModels" 
 /** The models an agent of this role can't use now: their budget is used (BudgetState.blocked). */
 export function budgetBlocked(project: Pick<Project, "budgetState">, role: Agent["role"]): string[] {
   return project.budgetState?.blocked?.[role === "coordinator" ? "core" : "helpers"] ?? [];
+}
+
+/** Why the budget keeps an agent of this role from a model, in words (after "can't use it:"). */
+export function budgetWhy(project: Pick<Project, "budgetState">, role: Agent["role"], model: string): string {
+  const why = project.budgetState?.uncovered?.[role === "coordinator" ? "core" : "helpers"]?.[model];
+  return why === "price" ? "it has no price, so the budget can't count it" : why === "limit" ? "the budget has no limit for it" : "its budget is used";
 }
 
 /** The models an agent of this role may use and isn't kept from by the budget (can be empty). */

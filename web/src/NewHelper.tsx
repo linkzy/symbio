@@ -11,9 +11,12 @@ import { useI18n } from "./i18n";
 export function NewHelperDialog({ project, onClose, onCreated }: { project: Project; onClose: () => void; onCreated: (agent: Agent) => void }) {
   const { t } = useI18n();
   const models = modelsForRole(project, "worker");
+  // Models the budget keeps the helpers from (no price, no limit, or used up): listed, not offered.
+  const blocked = project.budgetState?.blocked?.helpers ?? [];
+  const usable = models.filter((m) => !blocked.includes(m));
   const [name, setName] = useState("");
   const [purpose, setPurpose] = useState("");
-  const [model, setModel] = useState(models.includes(project.coordinatorModel) ? project.coordinatorModel : models[0]);
+  const [model, setModel] = useState(usable.includes(project.coordinatorModel) ? project.coordinatorModel : (usable[0] ?? models[0]));
   const [workspace, setWorkspace] = useState<"shared" | "own">("shared");
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -67,8 +70,8 @@ export function NewHelperDialog({ project, onClose, onCreated }: { project: Proj
         <span>{t("newHelper.model")}</span>
         <select value={model} onChange={(e) => setModel(e.target.value)}>
           {models.map((m) => (
-            <option key={m} value={m}>
-              {m}
+            <option key={m} value={m} disabled={blocked.includes(m)}>
+              {blocked.includes(m) ? `${m} — ${t("budget.notUsable")}` : m}
             </option>
           ))}
         </select>

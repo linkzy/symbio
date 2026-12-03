@@ -9,7 +9,11 @@ versions follow [Semantic Versioning](https://semver.org/).
   for the helpers (together, reviewers included), each as one limit or per provider or per model, in total and per day.
   Core's or the helpers' own limit pauses the team like the project's; a provider's or model's limit only stops that side
   using it: agents on it move to another model they may use, and pinned ones wait until it's usable again (a new day, or
-  a raised limit). Models without a price are listed but can't get a limit until they have one.
+  a raised limit).
+- **Under a budget, only models Symbio can count are used**: with any limit set (simple or advanced), a model without
+  a price isn't used (set its price; $0 for one your subscription covers), and in a budget per provider or model,
+  neither is one without a limit (a model added later included). The Budget section says which and why, the model
+  lists mark them, and a budget that would leave core or the helpers no model can't be saved.
 
 ## [0.44.0]
 

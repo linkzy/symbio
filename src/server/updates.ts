@@ -401,7 +401,9 @@ export const AGENT_UPDATES: AgentUpdate[] = [
       "as one limit or per provider or per model, in total and per day; your brief lists them. Core's or the helpers' own limit " +
       "pauses the team like the project's. A provider's or model's limit only stops that side using it: Symbio moves the agents on " +
       "it to another model they may use (pinned ones wait until it's usable again, a new day or a raised limit), spawn_agent refuses " +
-      "it, and you get a note. Prefer the models that still have budget when you assign work.",
+      "it, and you get a note. Under any budget, only models Symbio can count are used: ones with a price and, where the " +
+      "limits are per provider or model, a limit; the others are refused the same way. Prefer the models that still have " +
+      "budget when you assign work.",
   },
 ];
 

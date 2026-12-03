@@ -65,6 +65,7 @@ function formOf(b: Budget | undefined): Form {
 }
 
 const providerOf = (model: string) => model.split("/")[0];
+const amountSet = (p: Pair) => [p.total, p.daily].some((v) => typeof amount(v) === "number");
 type Row = { key: string; priced: boolean; spent: number; today: number; unpriced: string[] };
 /** A side's rows: its models, or its providers (priced when any of their models is). */
 function rowsOf(status: BudgetStatus | null, side: BudgetSide, by: By): Row[] {
@@ -135,7 +136,8 @@ export function BudgetSection({ project, onChanged }: { project: Project; onChan
           const limits = pair(s.rows[row.key] ?? { total: "", daily: "" });
           if (Object.keys(limits).length) rows[row.key] = limits;
         }
-        if (Object.keys(rows).length) budget[side] = { by: s.by, rows };
+        // Kept without rows too: per provider or model, what has no limit isn't used.
+        budget[side] = { by: s.by, rows };
       }
     }
     const warnAt = Number(form.warnAt);
@@ -143,6 +145,20 @@ export function BudgetSection({ project, onChanged }: { project: Project; onChan
     return { budget, warnAt, valid };
   })();
   const limited = Object.keys(built.budget).length > 0;
+  // With a budget, a side uses only the models it can count: priced, and (per provider or model) with a limit.
+  const why = (side: BudgetSide, model: string, priced: boolean): "price" | "limit" | null => {
+    if (!limited) return null;
+    if (!priced) return "price";
+    const b = built.budget[side];
+    if (!b || b.by === "single") return null;
+    return b.rows?.[b.by === "provider" ? providerOf(model) : model] ? null : "limit";
+  };
+  const left = (side: BudgetSide) => {
+    const models = status?.sides[side].models ?? [];
+    return { models, usable: models.filter((m) => !why(side, m.model, m.priced)) };
+  };
+  const stranded = SIDES.filter((side) => left(side).models.length > 0 && left(side).usable.length === 0);
+  const unpricedAll = [...new Set(SIDES.flatMap((side) => (status?.sides[side].models ?? []).filter((m) => !m.priced).map((m) => m.model)))];
   const next = limited ? JSON.stringify({ ...built.budget, ...(built.warnAt !== 80 ? { warnAt: built.warnAt } : {}) }) : "null";
   const dirty = next !== JSON.stringify(normalize(project.budget)) || form.advanced !== formOf(project.budget).advanced;
   const shownMoney = (n: number) => (shown ? money(n) : MASK);
@@ -192,6 +208,7 @@ export function BudgetSection({ project, onChanged }: { project: Project; onChan
           ))}
         </div>
         {s.by === "single" ? (
+          <>
           <div className="field-row">
             <label className="field">
               <span>{t("budget.total.side")}</span>
@@ -202,6 +219,10 @@ export function BudgetSection({ project, onChanged }: { project: Project; onChan
               {money$(`${name}: ${t("budget.daily")}`, s.daily, (v) => setSide(side, { daily: v }))}
             </label>
           </div>
+          {limited && (spent?.models ?? []).some((m) => !m.priced) && (
+            <span className="small budget-unpriced">{t("budget.side.unpriced", { models: (spent?.models ?? []).filter((m) => !m.priced).map((m) => m.model).join(", ") })}</span>
+          )}
+          </>
         ) : rows.length === 0 ? (
           <span className="small subtle">{t("budget.rows.none")}</span>
         ) : (
@@ -216,7 +237,8 @@ export function BudgetSection({ project, onChanged }: { project: Project; onChan
             <tbody>
               {rows.map((row) => {
                 const pair = s.rows[row.key] ?? { total: "", daily: "" };
-                const stopped = s.by === "model" ? blocked.includes(row.key) : blocked.some((m) => providerOf(m) === row.key);
+                const unlimited = row.priced && !amountSet(pair);
+                const stopped = !unlimited && (s.by === "model" ? blocked.includes(row.key) : blocked.some((m) => providerOf(m) === row.key));
                 return (
                   <tr key={row.key} className={row.priced ? "" : "unpriced"}>
                     <td>
@@ -225,6 +247,7 @@ export function BudgetSection({ project, onChanged }: { project: Project; onChan
                         <>
                           <span className="hint">{t("budget.rows.spent", { amount: shownMoney(row.spent), today: shownMoney(row.today) })}</span>
                           {stopped && <span className="hint budget-stopped">{t("budget.rows.stopped")}</span>}
+                          {unlimited && <span className="hint budget-stopped">{t("budget.rows.noLimit")}</span>}
                         </>
                       ) : (
                         <span className="hint budget-unpriced">
@@ -241,6 +264,7 @@ export function BudgetSection({ project, onChanged }: { project: Project; onChan
             </tbody>
           </table>
         )}
+        {stranded.includes(side) && <div className="error">{t(side === "core" ? "budget.stranded.core" : "budget.stranded.helpers")}</div>}
       </div>
     );
   };
@@ -293,7 +317,13 @@ export function BudgetSection({ project, onChanged }: { project: Project; onChan
           </>
         )}
         <span className="small subtle">{t("budget.how")}</span>
-        {usage && usage.unpriced.length > 0 && (
+        {limited && !form.advanced && unpricedAll.length > 0 && (
+          <div className="small budget-unpriced" data-testid="budget-unusable">
+            {t("budget.unusable", { models: unpricedAll.join(", ") })} <a href="#/settings/usage">{t("budget.unpriced.where")}</a>
+          </div>
+        )}
+        {!form.advanced && stranded.length > 0 && <div className="error">{t(stranded.includes("core") ? "budget.stranded.core" : "budget.stranded.helpers")}</div>}
+        {!limited && usage && usage.unpriced.length > 0 && (
           <div className="small budget-unpriced">
             {t("budget.unpriced", { models: usage.unpriced.join(", ") })} <a href="#/settings/usage">{t("budget.unpriced.where")}</a>
           </div>
@@ -304,7 +334,7 @@ export function BudgetSection({ project, onChanged }: { project: Project; onChan
           <button className="btn ghost sm" disabled={saving} onClick={reset}>
             {t("common.discard")}
           </button>
-          <button className="btn primary sm" disabled={saving} onClick={save}>
+          <button className="btn primary sm" disabled={saving || stranded.length > 0} onClick={save}>
             {saving ? t("common.saving") : t("common.save")}
           </button>
         </div>
