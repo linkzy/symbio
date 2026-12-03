@@ -5,6 +5,8 @@ versions follow [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+## [0.45.0]
+
 - **An advanced budget** (Project settings → Budget → *Advanced*): on top of the project's limits, limits for core and
   for the helpers (together, reviewers included), each as one limit or per provider or per model, in total and per day.
   Core's or the helpers' own limit pauses the team like the project's; a provider's or model's limit only stops that side
