@@ -75,6 +75,6 @@ and align the rest.
 | **connection** | A GitHub account, Azure DevOps organization, server or FTP account agents use through Symbio, never seeing its credentials. *Ask me* or *Allowed* | conexão | `Connections`, `policy` (`"ask"` / `"allow"`) |
 | **pause** | Stopping a team (or every team) from starting new turns until resumed | pausar | `paused` |
 | **scheduled job** | Recurring (or one-off) work core set up at the human's request; Symbio wakes core with it when it's due. Not "cron", "task" (a task is part of the plan) | rotina agendada | `Job`, `schedule.ts`, `team/schedules.ts` |
-| **budget** | A project's spending limit, for the whole project and per day, in estimated cost; at the limit the team is paused | orçamento | `Project.budget`, `team/budget.ts` |
+| **budget** | A project's spending limit, for the whole project and per day, in estimated cost; at the limit the team is paused. The advanced budget adds limits for core and for the helpers, per provider or model | orçamento | `Project.budget`, `team/budget.ts` |
 | **notification** | A message about what waits on the human or got done, sent where they are (browser, Telegram, ntfy, a webhook, e-mail) | notificação | `notifier.ts`, `notifications.ts` |
 | **This computer** | The machine view in the top bar: load, and the programs agents started | Este computador | `machine.ts`, `Machine.tsx` |

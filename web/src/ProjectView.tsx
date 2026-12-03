@@ -311,16 +311,18 @@ export function ProjectView({ projectId }: { projectId: string }) {
     </div>
   );
 
+  // Why the team is paused, when a budget limit did it: the project's, core's or the helpers' ("helpers-daily"…).
+  const pausedFor = (["total", "daily", "core-total", "core-daily", "helpers-total", "helpers-daily"] as const).find((id) => id === project.budgetState?.pausedFor);
   const banners = (
     <>
       {project.paused && (
         <div className="banner blue">
           <Pause size={15} />
           <div className="grow">
-            <strong>{project.budgetState?.pausedFor ? t(`project.paused.banner.budget.${project.budgetState.pausedFor}`) : t("project.paused.banner.title")}</strong>{" "}
+            <strong>{pausedFor ? t(`project.paused.banner.budget.${pausedFor}`) : t("project.paused.banner.title")}</strong>{" "}
             <span className="muted">
-              {project.budgetState?.pausedFor
-                ? t(`project.paused.banner.budget.${project.budgetState.pausedFor}.hint`)
+              {pausedFor
+                ? t(`project.paused.banner.budget.${pausedFor.endsWith("daily") ? "daily" : "total"}.hint`)
                 : project.heldMessages?.length
                 ? t("project.paused.banner.held", { n: project.heldMessages.length })
                 : t("project.paused.banner.idle")}

@@ -5,6 +5,12 @@ versions follow [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+- **An advanced budget** (Project settings → Budget → *Advanced*): on top of the project's limits, limits for core and
+  for the helpers (together, reviewers included), each as one limit or per provider or per model, in total and per day.
+  Core's or the helpers' own limit pauses the team like the project's; a provider's or model's limit only stops that side
+  using it: agents on it move to another model they may use, and pinned ones wait until it's usable again (a new day, or
+  a raised limit). Models without a price are listed but can't get a limit until they have one.
+
 ## [0.44.0]
 
 - **Symbio keeps running in the background when you close its window, by default**: agents working while you're away

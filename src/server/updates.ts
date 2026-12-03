@@ -394,6 +394,15 @@ export const AGENT_UPDATES: AgentUpdate[] = [
       "minutes. Specs, a glossary and documentation come only when the work needs them. Projects created before stay thorough (as " +
       "you work today) unless the human switches them; your brief says which.",
   },
+  {
+    id: "2026-12-03-advanced-budget",
+    text:
+      "Advanced budgets: besides the project's limits, the human can now set limits for core and for the helpers (together), each " +
+      "as one limit or per provider or per model, in total and per day; your brief lists them. Core's or the helpers' own limit " +
+      "pauses the team like the project's. A provider's or model's limit only stops that side using it: Symbio moves the agents on " +
+      "it to another model they may use (pinned ones wait until it's usable again, a new day or a raised limit), spawn_agent refuses " +
+      "it, and you get a note. Prefer the models that still have budget when you assign work.",
+  },
 ];
 
 /** Entries a project hasn't been told about yet. */

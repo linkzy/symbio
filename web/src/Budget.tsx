@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from "react";
-import { api, subscribe, type BudgetStatus, type Project } from "./api";
+import { api, subscribe, type Budget, type BudgetLimits, type BudgetSide, type BudgetStatus, type Project, type SideBudget } from "./api";
 import { useI18n } from "./i18n";
 import { MASK, useCostsShown } from "./privacy";
 import { useProjectUsage } from "./Usage";
@@ -42,39 +42,120 @@ const amount = (text: string): number | null | "bad" => {
   return Number.isFinite(n) && n > 0 ? n : "bad";
 };
 
-/** Project settings → Budget: limits for the whole project and per day, and what was spent. */
+const SIDES: BudgetSide[] = ["core", "helpers"];
+type By = SideBudget["by"];
+type Pair = { total: string; daily: string };
+/** The form: every amount as typed. Rows keep both kinds (providers and models) while the human switches. */
+interface Form {
+  advanced: boolean;
+  total: string;
+  daily: string;
+  warnAt: string;
+  sides: Record<BudgetSide, { by: By; total: string; daily: string; rows: Record<string, Pair> }>;
+}
+
+const pairOf = (l?: BudgetLimits): Pair => ({ total: field(l?.total), daily: field(l?.daily) });
+function formOf(b: Budget | undefined): Form {
+  const side = (s?: SideBudget) => ({
+    by: s?.by ?? "single",
+    ...pairOf(s?.by === "single" ? s : undefined),
+    rows: Object.fromEntries(Object.entries(s?.rows ?? {}).map(([k, l]) => [k, pairOf(l)])),
+  });
+  return { advanced: !!(b?.core || b?.helpers), total: field(b?.total), daily: field(b?.daily), warnAt: String(b?.warnAt ?? 80), sides: { core: side(b?.core), helpers: side(b?.helpers) } };
+}
+
+const providerOf = (model: string) => model.split("/")[0];
+type Row = { key: string; priced: boolean; spent: number; today: number; unpriced: string[] };
+/** A side's rows: its models, or its providers (priced when any of their models is). */
+function rowsOf(status: BudgetStatus | null, side: BudgetSide, by: By): Row[] {
+  const models = status?.sides[side].models ?? [];
+  if (by === "model") return models.map((m) => ({ key: m.model, priced: m.priced, spent: m.spent, today: m.today, unpriced: m.priced ? [] : [m.model] }));
+  const out = new Map<string, Row>();
+  for (const m of models) {
+    const key = providerOf(m.model);
+    const row = out.get(key) ?? { key, priced: false, spent: 0, today: 0, unpriced: [] };
+    row.priced ||= m.priced;
+    row.spent += m.spent;
+    row.today += m.today;
+    if (!m.priced) row.unpriced.push(m.model);
+    out.set(key, row);
+  }
+  return [...out.values()];
+}
+
+/** Project settings → Budget: limits for the whole project and per day (and, advanced, for core and the helpers), and what was spent. */
 export function BudgetSection({ project, onChanged }: { project: Project; onChanged: (p: Project) => void }) {
   const { t } = useI18n();
   const status = useBudget(project.id);
   const usage = useProjectUsage(project.id);
   const shown = useCostsShown();
-  const [total, setTotal] = useState(field(project.budget?.total));
-  const [daily, setDaily] = useState(field(project.budget?.daily));
-  const [warnAt, setWarnAt] = useState(String(project.budget?.warnAt ?? 80));
+  const saved = JSON.stringify(project.budget ?? null);
+  const [form, setForm] = useState<Form>(() => formOf(project.budget));
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
   const reset = () => {
-    setTotal(field(project.budget?.total));
-    setDaily(field(project.budget?.daily));
-    setWarnAt(String(project.budget?.warnAt ?? 80));
+    setForm(formOf(project.budget));
     setError(null);
   };
-  useEffect(reset, [project.budget?.total, project.budget?.daily, project.budget?.warnAt]); // eslint-disable-line react-hooks/exhaustive-deps
+  useEffect(reset, [saved]); // eslint-disable-line react-hooks/exhaustive-deps
 
-  const parsed = { total: amount(total), daily: amount(daily), warnAt: Number(warnAt) };
-  const valid = parsed.total !== "bad" && parsed.daily !== "bad" && Number.isInteger(parsed.warnAt) && parsed.warnAt >= 1 && parsed.warnAt <= 99;
-  const dirty = total !== field(project.budget?.total) || daily !== field(project.budget?.daily) || warnAt !== String(project.budget?.warnAt ?? 80);
+  const set = (patch: Partial<Form>) => setForm((f) => ({ ...f, ...patch }));
+  const setSide = (side: BudgetSide, patch: Partial<Form["sides"]["core"]>) => setForm((f) => ({ ...f, sides: { ...f.sides, [side]: { ...f.sides[side], ...patch } } }));
+  const setRow = (side: BudgetSide, key: string, patch: Partial<Pair>) =>
+    setForm((f) => {
+      const s = f.sides[side];
+      return { ...f, sides: { ...f.sides, [side]: { ...s, rows: { ...s.rows, [key]: { ...(s.rows[key] ?? { total: "", daily: "" }), ...patch } } } } };
+    });
+
+  // What would be saved, or "bad" when an amount isn't one.
+  const built = (() => {
+    const amounts: (number | null | "bad")[] = [];
+    const num = (text: string) => {
+      const n = amount(text);
+      amounts.push(n);
+      return n === "bad" || n === null ? undefined : n;
+    };
+    const pair = (p: Pair) => {
+      const total = num(p.total);
+      const daily = num(p.daily);
+      return { ...(total ? { total } : {}), ...(daily ? { daily } : {}) };
+    };
+    const budget: Budget = { ...pair(form) };
+    if (form.advanced) {
+      for (const side of SIDES) {
+        const s = form.sides[side];
+        if (s.by === "single") {
+          const limits = pair(s);
+          if (Object.keys(limits).length) budget[side] = { by: "single", ...limits };
+          continue;
+        }
+        const rows: Record<string, BudgetLimits> = {};
+        for (const row of rowsOf(status, side, s.by).filter((r) => r.priced)) {
+          const limits = pair(s.rows[row.key] ?? { total: "", daily: "" });
+          if (Object.keys(limits).length) rows[row.key] = limits;
+        }
+        if (Object.keys(rows).length) budget[side] = { by: s.by, rows };
+      }
+    }
+    const warnAt = Number(form.warnAt);
+    const valid = !amounts.includes("bad") && Number.isInteger(warnAt) && warnAt >= 1 && warnAt <= 99;
+    return { budget, warnAt, valid };
+  })();
+  const limited = Object.keys(built.budget).length > 0;
+  const next = limited ? JSON.stringify({ ...built.budget, ...(built.warnAt !== 80 ? { warnAt: built.warnAt } : {}) }) : "null";
+  const dirty = next !== JSON.stringify(normalize(project.budget)) || form.advanced !== formOf(project.budget).advanced;
   const shownMoney = (n: number) => (shown ? money(n) : MASK);
 
   async function save() {
-    if (!valid) return setError(t("budget.invalid"));
+    if (!built.valid) return setError(t("budget.invalid"));
     setSaving(true);
     setError(null);
     try {
+      const b = built.budget;
       onChanged(
         await api.updateProject(project.id, {
-          budget: parsed.total || parsed.daily ? { total: (parsed.total as number | null) ?? null, daily: (parsed.daily as number | null) ?? null, warnAt: parsed.warnAt } : null,
+          budget: limited ? { total: b.total ?? null, daily: b.daily ?? null, warnAt: built.warnAt, ...(b.core ? { core: b.core } : {}), ...(b.helpers ? { helpers: b.helpers } : {}) } : null,
         }),
       );
     } catch (e) {
@@ -84,6 +165,86 @@ export function BudgetSection({ project, onChanged }: { project: Project; onChan
     }
   }
 
+  const money$ = (label: string, value: string, onChange: (v: string) => void, disabled = false, placeholder = t("budget.none")) => (
+    <div className="budget-input">
+      <span>$</span>
+      <input inputMode="decimal" value={value} disabled={disabled} onChange={(e) => onChange(e.target.value)} placeholder={placeholder} aria-label={label} />
+    </div>
+  );
+
+  const sideColumn = (side: BudgetSide) => {
+    const s = form.sides[side];
+    const name = t(`budget.side.${side}`);
+    const spent = status?.sides[side];
+    const blocked = status?.blocked?.[side] ?? [];
+    const rows = s.by === "single" ? [] : rowsOf(status, side, s.by);
+    return (
+      <div className="budget-side" data-testid={`budget-${side}`} key={side}>
+        <div className="budget-side-head">
+          <h3>{name}</h3>
+          {spent && <span className="hint">{t("budget.side.spent", { amount: shownMoney(spent.spent), today: shownMoney(spent.today) })}</span>}
+        </div>
+        <div className="seg" role="radiogroup" aria-label={t("budget.side.by", { side: name })}>
+          {(["single", "provider", "model"] as const).map((by) => (
+            <button key={by} role="radio" aria-checked={s.by === by} className={s.by === by ? "on" : ""} onClick={() => setSide(side, { by })}>
+              {t(`budget.by.${by}`)}
+            </button>
+          ))}
+        </div>
+        {s.by === "single" ? (
+          <div className="field-row">
+            <label className="field">
+              <span>{t("budget.total.side")}</span>
+              {money$(`${name}: ${t("budget.total.side")}`, s.total, (v) => setSide(side, { total: v }))}
+            </label>
+            <label className="field">
+              <span>{t("budget.daily")}</span>
+              {money$(`${name}: ${t("budget.daily")}`, s.daily, (v) => setSide(side, { daily: v }))}
+            </label>
+          </div>
+        ) : rows.length === 0 ? (
+          <span className="small subtle">{t("budget.rows.none")}</span>
+        ) : (
+          <table className="budget-rows">
+            <thead>
+              <tr>
+                <th>{t(s.by === "provider" ? "budget.rows.provider" : "budget.rows.model")}</th>
+                <th>{t("budget.total.side")}</th>
+                <th>{t("budget.daily")}</th>
+              </tr>
+            </thead>
+            <tbody>
+              {rows.map((row) => {
+                const pair = s.rows[row.key] ?? { total: "", daily: "" };
+                const stopped = s.by === "model" ? blocked.includes(row.key) : blocked.some((m) => providerOf(m) === row.key);
+                return (
+                  <tr key={row.key} className={row.priced ? "" : "unpriced"}>
+                    <td>
+                      <div className="mono">{row.key}</div>
+                      {row.priced ? (
+                        <>
+                          <span className="hint">{t("budget.rows.spent", { amount: shownMoney(row.spent), today: shownMoney(row.today) })}</span>
+                          {stopped && <span className="hint budget-stopped">{t("budget.rows.stopped")}</span>}
+                        </>
+                      ) : (
+                        <span className="hint budget-unpriced">
+                          {t("budget.rows.unpriced")} <a href="#/settings/usage">{t("budget.unpriced.where")}</a>
+                        </span>
+                      )}
+                      {row.priced && row.unpriced.length > 0 && <span className="hint budget-unpriced">{t("budget.rows.someUnpriced", { models: row.unpriced.join(", ") })}</span>}
+                    </td>
+                    <td>{money$(`${name}: ${row.key}, ${t("budget.total.side")}`, pair.total, (v) => setRow(side, row.key, { total: v }), !row.priced, "–")}</td>
+                    <td>{money$(`${name}: ${row.key}, ${t("budget.daily")}`, pair.daily, (v) => setRow(side, row.key, { daily: v }), !row.priced, "–")}</td>
+                  </tr>
+                );
+              })}
+            </tbody>
+          </table>
+        )}
+      </div>
+    );
+  };
+
   return (
     <section className="section" id="budget">
       <div className="section-head">
@@ -91,16 +252,21 @@ export function BudgetSection({ project, onChanged }: { project: Project; onChan
           <h2>{t("budget.title")}</h2>
           <p>{t("budget.desc")}</p>
         </div>
+        <div className="seg" role="radiogroup" aria-label={t("budget.mode")}>
+          {([false, true] as const).map((advanced) => (
+            <button key={String(advanced)} role="radio" aria-checked={form.advanced === advanced} className={form.advanced === advanced ? "on" : ""} onClick={() => set({ advanced })}>
+              {t(advanced ? "budget.mode.advanced" : "budget.mode.simple")}
+            </button>
+          ))}
+        </div>
       </div>
       <div className="stack" style={{ padding: 16, gap: 14 }}>
         {error && <div className="error">{error}</div>}
+        {form.advanced && <h3 className="budget-sub">{t("budget.project")}</h3>}
         <div className="field-row budget-fields">
           <label className="field">
-            <span>{t("budget.total")}</span>
-            <div className="budget-input">
-              <span>$</span>
-              <input inputMode="decimal" value={total} onChange={(e) => setTotal(e.target.value)} placeholder={t("budget.none")} aria-label={t("budget.total")} />
-            </div>
+            <span>{t(form.advanced ? "budget.total.side" : "budget.total")}</span>
+            {money$(t("budget.total"), form.total, (v) => set({ total: v }))}
             {status && (
               <span className="hint" data-testid="budget-spent">
                 {t("budget.spent", { amount: shownMoney(status.spent) })}
@@ -109,20 +275,23 @@ export function BudgetSection({ project, onChanged }: { project: Project; onChan
           </label>
           <label className="field">
             <span>{t("budget.daily")}</span>
-            <div className="budget-input">
-              <span>$</span>
-              <input inputMode="decimal" value={daily} onChange={(e) => setDaily(e.target.value)} placeholder={t("budget.none")} aria-label={t("budget.daily")} />
-            </div>
+            {money$(t("budget.daily"), form.daily, (v) => set({ daily: v }))}
             {status && <span className="hint">{t("budget.today", { amount: shownMoney(status.today) })}</span>}
           </label>
           <label className="field">
             <span>{t("budget.warnAt")}</span>
             <div className="budget-input">
-              <input type="number" min={1} max={99} value={warnAt} onChange={(e) => setWarnAt(e.target.value)} aria-label={t("budget.warnAt")} />
+              <input type="number" min={1} max={99} value={form.warnAt} onChange={(e) => set({ warnAt: e.target.value })} aria-label={t("budget.warnAt")} />
               <span>%</span>
             </div>
           </label>
         </div>
+        {form.advanced && (
+          <>
+            <div className="budget-sides">{SIDES.map(sideColumn)}</div>
+            <span className="small subtle">{t("budget.advanced.how")}</span>
+          </>
+        )}
         <span className="small subtle">{t("budget.how")}</span>
         {usage && usage.unpriced.length > 0 && (
           <div className="small budget-unpriced">
@@ -142,4 +311,11 @@ export function BudgetSection({ project, onChanged }: { project: Project; onChan
       )}
     </section>
   );
+}
+
+/** A saved budget as the form would build it, to tell whether anything changed. */
+function normalize(b: Budget | undefined): Budget | null {
+  if (!b) return null;
+  const { warnAt, ...rest } = b;
+  return { ...rest, ...(warnAt && warnAt !== 80 ? { warnAt } : {}) };
 }

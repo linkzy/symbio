@@ -58,6 +58,8 @@ const MODELS = [
   { providerID: "fake", id: "scripted-2", name: "Scripted 2", cost: { input: 1, output: 2 }, limit: { context: 200000 } },
   { providerID: "fake", id: "unavailable", name: "Unavailable", cost: { input: 0, output: 0 }, limit: { context: 200000 } },
   { providerID: "fake", id: "flaky", name: "Flaky", cost: { input: 0, output: 0 }, limit: { context: 200000 } },
+  // No price, like a custom provider's model (budgets can't count it); only for the tests that ask for it.
+  ...(process.env.FAKE_UNPRICED_MODEL === "1" ? [{ providerID: "fake", id: "unpriced", name: "Unpriced", limit: { context: 200000 } }] : []),
 ];
 
 /** @type {Map<string, any>} */

@@ -165,9 +165,19 @@ export class Pricing {
   async spending(project: Project) {
     const prices = await this.pricesFor(modelsUsed([project]));
     const report = projectUsage(project, prices);
+    const price = (model: string) => countedPrice(prices[model]) ?? null;
+    // Core's use and the helpers' (reviewers included), per model, for the advanced budget.
+    const sides = { core: new Map<string, Usage>(), helpers: new Map<string, Usage>() };
+    for (const agent of project.agents) {
+      const side = sides[agent.role === "coordinator" ? "core" : "helpers"];
+      for (const [model, usage] of Object.entries(agentUsageByModel(agent))) side.set(model, addUsage(side.get(model) ?? ZERO, usage));
+    }
+    const list = (m: Map<string, Usage>) => [...m].map(([model, usage]) => ({ model, usage, price: price(model) }));
     return {
       cost: report.cost,
-      models: report.byModel.map((m) => ({ model: m.model, usage: m.usage, price: countedPrice(prices[m.model]) ?? null })),
+      models: report.byModel.map((m) => ({ model: m.model, usage: m.usage, price: price(m.model) })),
+      sides: { core: list(sides.core), helpers: list(sides.helpers) },
+      priced: (model: string) => !!price(model),
       reliable: this.hasCatalog,
     };
   }

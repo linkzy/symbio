@@ -16,7 +16,7 @@ import { PlanStore, type Task, type TaskInput, type TaskStatus } from "./plan.js
 import type { RemoteOps } from "./remote.js";
 import { coordinatorBrief, kickoffMessage, modeNote, reviewerBrief, workerBrief } from "./prompts.js";
 import { git } from "./git.js";
-import { defaultModel, globalDir, modelsFor, newId, type Agent, type Autonomy, type Budget, type CoreMode, type Depth, type HelperWorkspace, type ReviewBy, type LoggedMessage, type MessageKind, type Project, type Store } from "./store.js";
+import { budgetBlocked, defaultModel, globalDir, modelsFor, newId, usableModels, type Agent, type Autonomy, type Budget, type CoreMode, type Depth, type HelperWorkspace, type ReviewBy, type LoggedMessage, type MessageKind, type Project, type SideBudget, type Store } from "./store.js";
 import { accountUsage, emptyUsage, Pricing } from "./costs.js";
 import { Budgets } from "./team/budget.js";
 import { Schedules } from "./team/schedules.js";
@@ -138,6 +138,8 @@ export class Team implements TeamCore {
       if (core && active(core)) await this.system(project, core, text, wake).catch(() => {});
     },
     save: (project) => this.store.update(project),
+    modelsOf: (project, side) => modelsFor(project, side === "core" ? "coordinator" : "worker"),
+    enforce: (project) => this.enforceBudget(project),
   });
 
   /** The agent runtimes, by kind. The first one given is the default (OpenCode). */
@@ -356,20 +358,43 @@ export class Team implements TeamCore {
 
   /** The project's spending limits (team/budget.ts); every agent's brief says them. */
   async setBudget(project: Project, budget: Budget | null): Promise<void> {
-    if (budget) {
-      for (const k of ["total", "daily"] as const) {
-        const v = budget[k];
-        if (v !== undefined && !(typeof v === "number" && v > 0 && v < 1e7)) throw new Error(`The ${k === "total" ? "project's" : "daily"} limit is an amount in dollars above 0.`);
-      }
-      if (budget.warnAt !== undefined && !(Number.isInteger(budget.warnAt) && budget.warnAt >= 1 && budget.warnAt <= 99)) throw new Error("The warning is a percentage from 1 to 99.");
-    }
-    const clean: Budget = {
-      ...(budget?.total ? { total: budget.total } : {}),
-      ...(budget?.daily ? { daily: budget.daily } : {}),
-      ...(budget?.warnAt && budget.warnAt !== 80 ? { warnAt: budget.warnAt } : {}),
+    const amount = (v: unknown, what: string) => {
+      if (v === undefined || v === null) return undefined;
+      if (!(typeof v === "number" && v > 0 && v < 1e7)) throw new Error(`${what} is an amount in dollars above 0.`);
+      return v;
     };
-    if (clean.total || clean.daily) project.budget = clean;
-    else delete project.budget;
+    const pair = (b: { total?: unknown; daily?: unknown } | undefined, what: string) => {
+      const total = amount(b?.total, `The limit for ${what}`);
+      const daily = amount(b?.daily, `The daily limit for ${what}`);
+      return { ...(total ? { total } : {}), ...(daily ? { daily } : {}) };
+    };
+    if (budget?.warnAt !== undefined && !(Number.isInteger(budget.warnAt) && budget.warnAt >= 1 && budget.warnAt <= 99)) throw new Error("The warning is a percentage from 1 to 99.");
+    // The advanced budget's side: kept only with a limit in it; rows only with one, for a priced model.
+    const side = (b: SideBudget | undefined, who: string): SideBudget | undefined => {
+      if (!b) return undefined;
+      if (!["single", "provider", "model"].includes(b.by)) throw new Error(`Say how ${who}'s budget is counted: single, provider or model.`);
+      if (b.by === "single") {
+        const limits = pair(b, who);
+        return Object.keys(limits).length ? { by: "single", ...limits } : undefined;
+      }
+      const rows: Record<string, { total?: number; daily?: number }> = {};
+      for (const [row, limits] of Object.entries(b.rows ?? {})) {
+        const clean = pair(limits as { total?: unknown; daily?: unknown }, `${who} on ${row}`);
+        if (Object.keys(clean).length) rows[row] = clean;
+      }
+      return Object.keys(rows).length ? { by: b.by, rows } : undefined;
+    };
+    const core = side(budget?.core, "core");
+    const helpers = side(budget?.helpers, "the helpers");
+    const clean: Budget = {
+      ...pair(budget ?? undefined, "the project"),
+      ...(core ? { core } : {}),
+      ...(helpers ? { helpers } : {}),
+    };
+    if (Object.keys(clean).length) {
+      if (budget?.warnAt && budget.warnAt !== 80) clean.warnAt = budget.warnAt;
+      project.budget = clean;
+    } else delete project.budget;
     await this.store.update(project);
     bus.publish({ type: "project.updated", projectId: project.id });
     for (const agent of project.agents.filter(active)) await this.refreshInstructions(project, agent).catch(() => {});
@@ -605,12 +630,19 @@ export class Team implements TeamCore {
       throw new Error(`The name "${name}" is taken. Choose another.`);
     }
     const helperModels = modelsFor(project, "worker");
-    const model = opts.model?.trim() || defaultModel(project, "worker");
+    const usable = usableModels(project, "worker");
+    const fallbackModel = defaultModel(project, "worker");
+    const model = opts.model?.trim() || (usable.includes(fallbackModel) ? fallbackModel : (usable[0] ?? fallbackModel));
     if (!helperModels.includes(model)) {
       throw new Error(
         project.allowedModels.includes(model)
           ? `Model "${model}" is for core only in this project. Helpers may use: ${helperModels.join(", ")}`
           : `Model "${model}" is not allowed for this project. Helpers may use: ${helperModels.join(", ")}`,
+      );
+    }
+    if (!usable.includes(model)) {
+      throw new Error(
+        `The helpers' budget for ${model} is used.` + (usable.length ? ` Helpers may use: ${usable.join(", ")}` : " Every model helpers may use is over its budget: wait, or ask the human to raise it."),
       );
     }
 
@@ -1305,6 +1337,50 @@ export class Team implements TeamCore {
     await this.store.update(project);
   }
 
+  /**
+   * The models each side can't use changed (team/budget.ts): agents on one move to another usable
+   * model, or wait for it when pinned (or when none is left); those waiting go on once it's usable.
+   */
+  async enforceBudget(project: Project): Promise<void> {
+    for (const agent of project.agents.filter(active)) {
+      try {
+        const busy = agent.status === "busy";
+        if (!budgetBlocked(project, agent.role).includes(agent.model)) {
+          if (!agent.budgetHeld) continue;
+          agent.budgetHeld = false;
+          agent.problem = null;
+          this.setStatus(project, agent, "idle");
+          await this.store.update(project);
+          await this.system(project, agent, `Symbio: ${agent.model} can be used again (budget). Continue where you left off.`);
+          continue;
+        }
+        const next = agent.modelPinned ? undefined : usableModels(project, agent.role)[0];
+        if (next) {
+          const previous = agent.model;
+          const held = agent.budgetHeld;
+          if (busy) await this.rt(agent).interrupt(agent.sessionId).catch(() => {});
+          agent.budgetHeld = false;
+          agent.problem = null;
+          await this.setModel(project, agent, next);
+          if (held || agent.status === "error") this.setStatus(project, agent, "idle");
+          await this.system(project, agent, `Symbio: the budget for ${previous} is used, so you were switched to ${next}.${busy || held ? " Continue where you left off." : ""}`, busy || held);
+          continue;
+        }
+        if (agent.budgetHeld) continue;
+        if (busy) await this.rt(agent).interrupt(agent.sessionId).catch(() => {});
+        agent.budgetHeld = true;
+        agent.problem = agent.modelPinned
+          ? `The budget for ${agent.model} is used and ${agent.name} is pinned to it: it waits until the model can be used again (a new day or a raised limit), or unpin it.`
+          : `The budget for every model ${agent.name} may use is used: it waits until one can be used again (a new day or a raised limit).`;
+        this.setStatus(project, agent, "error");
+        await this.store.update(project);
+        bus.publish({ type: "project.updated", projectId: project.id });
+      } catch (err) {
+        console.error(`[budget] ${project.name}/${agent.name}:`, (err as Error).message);
+      }
+    }
+  }
+
   // ---------------------------------------------------------------- misc agent ops
 
   async interrupt(project: Project, agent: Agent) {
@@ -1316,6 +1392,12 @@ export class Team implements TeamCore {
     const runtime = this.rt(agent);
     await runtime.switchModel(agent.sessionId, model, (await this.effortFor(project, agent, model, runtime)) ?? null);
     agent.model = model;
+    // Held by the budget on its old model: this one is usable.
+    if (agent.budgetHeld && !budgetBlocked(project, agent.role).includes(model)) {
+      agent.budgetHeld = false;
+      agent.problem = null;
+      if (agent.status === "error") this.setStatus(project, agent, "idle");
+    }
     // Waiting for a pinned model that was just replaced: nothing to wait for any more (the pin follows the new one).
     if (agent.modelWait) {
       this.fallback.cancelRetry(agent.id);
@@ -1355,6 +1437,8 @@ export class Team implements TeamCore {
     if (by === "human" && coordinator && coordinator.id !== agent.id && active(coordinator)) {
       await this.note(project, coordinator, `Symbio: the human ${pinned ? "pinned" : "unpinned"} ${agent.name}${pinned ? ` to ${agent.model}` : ""}.`);
     }
+    // Unpinned while the budget holds it: move it to a model it can use.
+    if (!pinned && agent.budgetHeld) await this.enforceBudget(project);
     // Unpinned while waiting for its model: switch now, as an unpinned agent would have.
     if (!pinned && waiting) {
       agent.problem = null;
@@ -1770,6 +1854,11 @@ export class Team implements TeamCore {
    * and marking it so would leave it "working" until its next turn.
    */
   async wake(project: Project, agent: Agent, text: string, delivery: "queue" | "steer"): Promise<string | undefined> {
+    // Held by the budget: it reads this when its model can be used again (enforceBudget), not on it now.
+    if (agent.budgetHeld) {
+      await this.rt(agent).note(agent.sessionId, text);
+      return undefined;
+    }
     const ends = this.turnEnds.get(agent.id) ?? 0;
     const id = await this.rt(agent).prompt(agent.sessionId, text, delivery);
     if ((this.turnEnds.get(agent.id) ?? 0) === ends) this.setStatus(project, agent, "busy");

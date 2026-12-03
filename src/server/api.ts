@@ -31,7 +31,7 @@ import type { Team } from "./team.js";
 import type { Connections } from "./connections.js";
 import { describeSchedule } from "./schedule.js";
 import { averageDailyUsage, modelsUsed, projectUsage, type Price } from "./costs.js";
-import { defaultModel, globalDir, modelsFor } from "./store.js";
+import { budgetBlocked, defaultModel, globalDir, modelsFor, type SideBudget } from "./store.js";
 
 // Debug routes pass OpenCode responses through, which can contain provider keys.
 const DEBUG = process.env.SYMBIO_DEBUG === "1";
@@ -842,7 +842,7 @@ export function createApi(store: Store, runtime: OpencodeRuntime, team: Team, co
       standingPermissions?: string;
       allowInstalls?: boolean;
       notify?: NotifyLevel;
-      budget?: { total?: number | null; daily?: number | null; warnAt?: number | null } | null;
+      budget?: { total?: number | null; daily?: number | null; warnAt?: number | null; core?: SideBudget | null; helpers?: SideBudget | null } | null;
     }>();
     if (body.autonomy !== undefined || body.questionStyle !== undefined || body.depth !== undefined || body.standingPermissions !== undefined || body.allowInstalls !== undefined) {
       if (body.autonomy !== undefined && body.autonomy !== "ask" && body.autonomy !== "decide") return c.json({ error: 'autonomy is "ask" or "decide".' }, 400);
@@ -910,6 +910,8 @@ export function createApi(store: Store, runtime: OpencodeRuntime, team: Team, co
             ...(b.total != null ? { total: Number(b.total) } : {}),
             ...(b.daily != null ? { daily: Number(b.daily) } : {}),
             ...(b.warnAt != null ? { warnAt: Number(b.warnAt) } : {}),
+            ...(b.core ? { core: b.core } : {}),
+            ...(b.helpers ? { helpers: b.helpers } : {}),
           },
         );
       } catch (err) {
@@ -1424,6 +1426,9 @@ export function createApi(store: Store, runtime: OpencodeRuntime, team: Team, co
       return c.json({ error: agent.role === "coordinator" ? "Pick one of the models core may use." : "Pick one of the models helpers may use." }, 400);
     }
     if (agent.status === "stopped") return c.json({ error: `${agent.name} is stopped.` }, 400);
+    if (budgetBlocked(project, agent.role).includes(model)) {
+      return c.json({ error: `${agent.role === "coordinator" ? "Core's" : "The helpers'"} budget for ${model} is used: raise it in the project's settings (Budget), or pick another model.` }, 400);
+    }
     if (model !== agent.model) await team.setModel(project, agent, model);
     return c.json(project);
   });

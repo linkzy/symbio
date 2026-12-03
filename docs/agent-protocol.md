@@ -145,6 +145,16 @@ being merged (unless core forces the merge).
   outlasts a day's); resuming past a limit marks it overridden (`budgetState.overridden`) so it
   doesn't pause again. Models without a price don't count; until
   the runtimes' prices are read after a restart, nothing is judged.
+  The *advanced* budget (`Budget.core`, `Budget.helpers`: `SideBudget`) adds limits for core's use
+  and the helpers' together (reviewers included; costs split by `agent.role` in `Pricing.spending`),
+  each `by` `single` (a total and daily pair, pausing the team like the project's: `pausedFor`
+  "core-total", "helpers-daily"…) or a pair per row of `provider` ("deepseek") or `model`. A row's
+  limit reached puts its models in `budgetState.blocked[side]` instead of pausing: `Team.enforceBudget`
+  moves unpinned agents on one to the first model they may still use (`usableModels`), holds pinned
+  ones (or any with nothing left) with `agent.budgetHeld` (status error; messages to them are added as
+  notes, not turns) and wakes them once the model is usable (a new day, a raised limit). `spawn_agent`
+  and the model picker refuse blocked models; model fallback skips them. Each side's day starts from
+  `budgetState.sideTokens`.
 - **Helpers at a time** (Project settings → Team; `Project.maxHelpers`): `spawn_agent` refuses a helper
   past it (helpers not stopped count; one-off reviewers don't; the human can still create one past it),
   saying to reuse one (`assign_task`) or stop one first. core's brief states it.

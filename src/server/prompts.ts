@@ -308,11 +308,28 @@ function planApproval(project: Project): string {
 /** The project's spending limits, for every agent's brief (team/budget.ts enforces them). */
 function budgetLine(project: Project): string {
   const b = project.budget;
-  if (!b?.total && !b?.daily) return "";
-  const limits = [b.total ? `${money(b.total)} for the whole project` : "", b.daily ? `${money(b.daily)} a day` : ""].filter(Boolean).join(" and ");
+  if (!b) return "";
+  const pair = (l: { total?: number; daily?: number }, whole: string) =>
+    [l.total ? `${money(l.total)} ${whole}` : "", l.daily ? `${money(l.daily)} a day` : ""].filter(Boolean).join(" and ");
+  const parts: string[] = [];
+  if (b.total || b.daily) parts.push(pair(b, "for the whole project"));
+  let perModel = false;
+  for (const [side, who] of [["core", "core"], ["helpers", "the helpers together"]] as const) {
+    const s = b[side];
+    if (!s) continue;
+    if (s.by === "single") parts.push(`${pair(s, "in all")} for ${who}`);
+    else {
+      perModel = true;
+      const rows = Object.entries(s.rows ?? {}).map(([row, l]) => `${s.by === "provider" ? `${row}'s models` : row}: ${pair(l, "in all")}`);
+      parts.push(`for ${who}, ${rows.join("; ")}`);
+    }
+  }
+  if (!parts.length) return "";
   return (
-    `**Budget:** ${limits}, in the estimated cost of the models' use. Symbio warns you near a limit and pauses the team when ` +
-    "it's reached. Spend where it matters: no helpers or expensive models for work that doesn't need them."
+    `**Budget:** ${parts.join(". ")}; in the estimated cost of the models' use. Symbio warns you near a limit and pauses the team when ` +
+    "a limit for the project, core or the helpers is reached" +
+    (perModel ? "; at a provider's or model's limit, that side stops using it (agents on it move to another allowed model)" : "") +
+    ". Spend where it matters: no helpers or expensive models for work that doesn't need them."
   );
 }
 

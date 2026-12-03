@@ -49,6 +49,8 @@ export interface Agent {
   effort?: { level: string; by: "human" | "coordinator" } | null;
   /** A pinned agent waiting for its model to respond again: the next retry, which one, since when. */
   modelWait?: { until: number; attempt: number; since: number; error: string; alerted?: boolean } | null;
+  /** Held because the budget for its model is used (team/budget.ts): woken when the model is usable again. */
+  budgetHeld?: boolean;
   status: AgentStatus;
   /** Why the agent can't continue on its own (e.g. every allowed model failed); null when fine. */
   problem?: string | null;
@@ -239,13 +241,31 @@ export type Autonomy = "ask" | "decide";
 
 export type NotifyLevel = "all" | "important" | "off";
 
-export interface Budget {
+export interface BudgetLimits {
   /** For the whole project. */
   total?: number;
   /** Per day (the computer's local day). */
   daily?: number;
+}
+
+/** Whose spending a limit counts: core's, or all the helpers' together (reviewers included). */
+export type BudgetSide = "core" | "helpers";
+
+/**
+ * The advanced budget's limits for one side: one pair for all its use, or a pair per provider or per
+ * model (rows keyed by provider id, "deepseek", or model ref, "deepseek/deepseek-chat").
+ */
+export interface SideBudget extends BudgetLimits {
+  by: "single" | "provider" | "model";
+  rows?: Record<string, BudgetLimits>;
+}
+
+export interface Budget extends BudgetLimits {
   /** Warn (the human and core) at this share of a limit, in percent. Unset: 80. */
   warnAt?: number;
+  /** The advanced budget: limits for core and for the helpers, on top of the project's own. */
+  core?: SideBudget;
+  helpers?: SideBudget;
 }
 
 export interface BudgetState {
@@ -260,8 +280,15 @@ export interface BudgetState {
   reached: string[];
   /** Limits the human resumed past: they don't pause the team again. */
   overridden: string[];
-  /** The team is paused because of this limit (resumed by the human, or by a new day). */
-  pausedFor?: "total" | "daily";
+  /** Each side's tokens per model when the day began, for the advanced budget's daily limits. */
+  sideTokens?: Partial<Record<BudgetSide, BudgetState["dayTokens"]>>;
+  /**
+   * The team is paused because of this limit (resumed by the human, or by a new day): the project's
+   * ("total", "daily") or a side's ("core-total", "helpers-daily"…).
+   */
+  pausedFor?: string;
+  /** Models a side can't use now: a provider's or model's limit for it is reached. */
+  blocked?: Partial<Record<BudgetSide, string[]>>;
 }
 
 export interface ProjectConnection {
@@ -526,6 +553,17 @@ export function modelsFor(project: Pick<Project, "allowedModels" | "coreModels" 
   }
   const helpers = allowed.filter((m) => !coreOnly.has(m));
   return helpers.length ? helpers : allowed;
+}
+
+/** The models an agent of this role can't use now: their budget is used (BudgetState.blocked). */
+export function budgetBlocked(project: Pick<Project, "budgetState">, role: Agent["role"]): string[] {
+  return project.budgetState?.blocked?.[role === "coordinator" ? "core" : "helpers"] ?? [];
+}
+
+/** The models an agent of this role may use and isn't kept from by the budget (can be empty). */
+export function usableModels(project: Pick<Project, "allowedModels" | "coreModels" | "coreOnlyModels" | "budgetState">, role: Agent["role"]): string[] {
+  const blocked = budgetBlocked(project, role);
+  return modelsFor(project, role).filter((m) => !blocked.includes(m));
 }
 
 /** The model an agent of this role starts on: core's current one when it may use it, else its first. */

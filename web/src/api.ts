@@ -306,8 +306,8 @@ export interface Project {
   /** Which notifications the project sends: everything (unset), only what waits on the human, or none. */
   notify?: "all" | "important" | "off";
   /** Spending limits, in USD of estimated cost. */
-  budget?: { total?: number; daily?: number; warnAt?: number };
-  budgetState?: { day: string; pausedFor?: "total" | "daily" };
+  budget?: Budget;
+  budgetState?: { day: string; pausedFor?: string; blocked?: Partial<Record<BudgetSide, string[]>> };
   /** Every reported task gets a reviewer before core sees it. */
   requireReviewer?: boolean;
   subRepositories?: boolean;
@@ -553,12 +553,32 @@ export interface Job {
   createdAt: number;
 }
 
+export interface BudgetLimits {
+  total?: number;
+  daily?: number;
+}
+export type BudgetSide = "core" | "helpers";
+/** The advanced budget for one side: one pair of limits, or a pair per provider or per model. */
+export interface SideBudget extends BudgetLimits {
+  by: "single" | "provider" | "model";
+  rows?: Record<string, BudgetLimits>;
+}
+export interface Budget extends BudgetLimits {
+  warnAt?: number;
+  core?: SideBudget;
+  helpers?: SideBudget;
+}
+
 export interface BudgetStatus {
-  budget: Project["budget"] | null;
+  budget: Budget | null;
   /** Estimated cost in all, and today. */
   spent: number;
   today: number;
-  pausedFor: "total" | "daily" | null;
+  pausedFor: string | null;
+  /** Models a side can't use now (a provider's or model's limit is reached). */
+  blocked: Partial<Record<BudgetSide, string[]>> | null;
+  /** Each side's spending, and per model it may use or has used (priced: it can have a limit). */
+  sides: Record<BudgetSide, { spent: number; today: number; models: { model: string; priced: boolean; spent: number; today: number }[] }>;
 }
 
 export type NotifyChannel = "browser" | "telegram" | "ntfy" | "webhook" | "email";
@@ -946,7 +966,7 @@ export const api = {
     id: string,
     patch: Partial<
       Pick<Project, "name" | "allowedModels" | "coordinatorModel" | "connections" | "allowedPatterns" | "messageLimit" | "renewSessions" | "helperWorkspace" | "rulesRegister" | "subRepositories" | "coreMode" | "reviewBy" | "aiCoauthors" | "coreSkills" | "requireReviewer" | "autonomy" | "questionStyle" | "depth" | "standingPermissions" | "allowInstalls" | "notify">
-    > & { maxHelpers?: number | null; budget?: { total: number | null; daily: number | null; warnAt: number } | null; checks?: (Omit<Check, "id"> & { id?: string })[]; modelEfforts?: Record<string, string | null>; helperSkills?: string[] | null },
+    > & { maxHelpers?: number | null; budget?: { total: number | null; daily: number | null; warnAt: number; core?: SideBudget; helpers?: SideBudget } | null; checks?: (Omit<Check, "id"> & { id?: string })[]; modelEfforts?: Record<string, string | null>; helperSkills?: string[] | null },
   ) =>
     call<Project>("PATCH", `/projects/${id}`, patch),
   vault: () => call<{ store: "credential-manager" | "keychain" | "secret-service" | "file" | "unavailable"; error?: string }>("GET", "/vault"),
