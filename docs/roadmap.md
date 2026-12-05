@@ -161,6 +161,7 @@ Collected, not sorted or promised yet.
 
 Newest first; details per version in [CHANGELOG.md](../CHANGELOG.md).
 
+- **0.46.0** — Peak hours: a provider's peak hours (DeepSeek's as a preset), and a clock in a project's models to keep a model out of use during them; agents move to another model at the end of their turn and go back when the hours end.
 - **0.45.0** — An advanced budget: limits for core and for the helpers, as one limit or per provider or per model, in total and per day (a model's limit moves agents to another model instead of pausing the team). Under any budget only models Symbio can count are used: with a price and, per provider or model, a limit.
 - **0.44.0** — A lighter first run (just the first project once a runtime is ready; OpenCode ready as soon as it's installed); Symbio keeps running in the background when its window closes, by default.
 - **0.43.0** — First impressions: progress while a runtime installs (#80) and in the one-line installers, which also say anonymously how far installs get (#83); a folder picker without the PowerShell window (#81); Symbio turns off when its last window closes, unless something needs it on (#82).
