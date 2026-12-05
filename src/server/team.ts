@@ -16,9 +16,11 @@ import { PlanStore, type Task, type TaskInput, type TaskStatus } from "./plan.js
 import type { RemoteOps } from "./remote.js";
 import { coordinatorBrief, kickoffMessage, modeNote, reviewerBrief, workerBrief } from "./prompts.js";
 import { git } from "./git.js";
-import { budgetBlocked, budgetWhy, defaultModel, globalDir, modelsFor, newId, usableModels, type Agent, type Autonomy, type Budget, type CoreMode, type Depth, type HelperWorkspace, type ReviewBy, type LoggedMessage, type MessageKind, type Project, type SideBudget, type Store } from "./store.js";
+import { blockedModels, blockedWhy, defaultModel, onlyPeak, globalDir, modelsFor, newId, usableModels, type Agent, type Autonomy, type Budget, type CoreMode, type Depth, type HelperWorkspace, type ReviewBy, type LoggedMessage, type MessageKind, type Project, type SideBudget, type Store } from "./store.js";
 import { accountUsage, emptyUsage, Pricing } from "./costs.js";
 import { Budgets, hasBudget, uncoveredReason } from "./team/budget.js";
+import { PeakBook } from "./peak.js";
+import { PeakWatch } from "./team/peak.js";
 import { Schedules } from "./team/schedules.js";
 import { StartOffers } from "./team/start-offer.js";
 import { AGENT_UPDATES, unseenUpdates, updatesNote } from "./updates.js";
@@ -139,7 +141,14 @@ export class Team implements TeamCore {
     },
     save: (project) => this.store.update(project),
     modelsOf: (project, side) => modelsFor(project, side === "core" ? "coordinator" : "worker"),
-    enforce: (project) => this.enforceBudget(project),
+    enforce: (project) => this.enforceModels(project),
+  });
+  /** Peak hours: the providers' (peak.ts), and the models each project avoids then (team/peak.ts). */
+  readonly peak = new PeakWatch(new PeakBook(globalDir), {
+    projects: () => this.store.list(),
+    save: (project) => this.store.update(project),
+    tellHuman: (project, text) => this.log(project, { from: "symbio", to: "human", kind: "info", text }),
+    enforce: (project) => this.enforceModels(project),
   });
 
   /** The agent runtimes, by kind. The first one given is the default (OpenCode). */
@@ -184,6 +193,7 @@ export class Team implements TeamCore {
   startWatchdog() {
     this.watchdog.start();
     this.budgets.start();
+    this.peak.start();
     this.schedules.start();
     this.startOffers.start();
     this.housekeeper.start();
@@ -218,6 +228,7 @@ export class Team implements TeamCore {
   stopWatchdog() {
     this.watchdog.stop();
     this.budgets.stop();
+    this.peak.stop();
     this.schedules.stop();
     this.startOffers.stop();
   }
@@ -658,7 +669,7 @@ export class Team implements TeamCore {
     }
     if (!usable.includes(model)) {
       throw new Error(
-        `Helpers can't use ${model} under the budget: ${budgetWhy(project, "worker", model)}.` +
+        `Helpers can't use ${model} now: ${blockedWhy(project, "worker", model)}.` +
           (usable.length ? ` Helpers may use: ${usable.join(", ")}` : " No model helpers may use is within the budget now: wait, or ask the human."),
       );
     }
@@ -1355,49 +1366,77 @@ export class Team implements TeamCore {
   }
 
   /**
-   * The models each side can't use changed (team/budget.ts): agents on one move to another usable
-   * model, or wait for it when pinned (or when none is left); those waiting go on once it's usable.
+   * The models agents can't use now changed (the budget, team/budget.ts; peak hours, team/peak.ts):
+   * agents on one move to another usable model, or wait for it when pinned (or when none is left);
+   * those waiting go on once it's usable, and those moved for peak hours go back when they end.
    */
-  async enforceBudget(project: Project): Promise<void> {
-    for (const agent of project.agents.filter(active)) {
-      try {
-        const busy = agent.status === "busy";
-        if (!budgetBlocked(project, agent.role).includes(agent.model)) {
-          if (!agent.budgetHeld) continue;
+  async enforceModels(project: Project): Promise<void> {
+    for (const agent of project.agents.filter(active)) await this.enforceModel(project, agent);
+  }
+
+  /**
+   * One agent's model against what it can use now. The budget interrupts a turn (it's spending past a
+   * limit); peak hours don't: a working agent finishes its turn, and moves before the next (wake).
+   */
+  private async enforceModel(project: Project, agent: Agent): Promise<void> {
+    try {
+      const busy = agent.status === "busy";
+      const blocked = blockedModels(project, agent.role);
+      if (!blocked.includes(agent.model)) {
+        if (agent.budgetHeld) {
           agent.budgetHeld = false;
           agent.problem = null;
-          this.setStatus(project, agent, "idle");
+          if (agent.status === "error") this.setStatus(project, agent, "idle");
           await this.store.update(project);
-          await this.system(project, agent, `Symbio: ${agent.model} can be used under the budget again. Continue where you left off.`);
-          continue;
+          await this.system(project, agent, `Symbio: ${agent.model} can be used again. Continue where you left off.`);
+          return;
         }
-        const next = agent.modelPinned ? undefined : usableModels(project, agent.role)[0];
-        if (next) {
-          const previous = agent.model;
-          const held = agent.budgetHeld;
-          if (busy) await this.rt(agent).interrupt(agent.sessionId).catch(() => {});
-          agent.budgetHeld = false;
-          agent.problem = null;
-          await this.setModel(project, agent, next);
-          if (held || agent.status === "error") this.setStatus(project, agent, "idle");
-          await this.system(project, agent, `Symbio: you can't use ${previous} under the budget (${budgetWhy(project, agent.role, previous)}), so you were switched to ${next}.${busy || held ? " Continue where you left off." : ""}`, busy || held);
-          continue;
-        }
-        if (agent.budgetHeld) continue;
-        if (busy) await this.rt(agent).interrupt(agent.sessionId).catch(() => {});
-        agent.budgetHeld = true;
-        agent.problem = agent.modelPinned
-          ? `${agent.model} can't be used under the budget (${budgetWhy(project, agent.role, agent.model)}) and ${agent.name} is pinned to it: it waits until it can (a price, a limit, a new day or a raised limit), or unpin it.`
-          : `No model ${agent.name} may use is within the budget now (${agent.model}: ${budgetWhy(project, agent.role, agent.model)}): it waits until one is (a price, a limit, a new day or a raised limit).`;
-        if (agent.role === "coordinator") {
-          await this.log(project, { from: "symbio", to: "human", kind: "alert", text: `core is waiting: ${agent.problem} See the project's settings (Budget).` });
-        }
-        this.setStatus(project, agent, "error");
-        await this.store.update(project);
-        bus.publish({ type: "project.updated", projectId: project.id });
-      } catch (err) {
-        console.error(`[budget] ${project.name}/${agent.name}:`, (err as Error).message);
+        // Moved off a model for its peak hours: back to it once they're over (between turns).
+        const back = agent.peakFrom;
+        // Still in its peak hours (or kept by the budget): it stays where it is for now.
+        if (!back || busy || blocked.includes(back)) return;
+        agent.peakFrom = null;
+        if (back !== agent.model && modelsFor(project, agent.role).includes(back) && !blocked.includes(back)) {
+          await this.setModel(project, agent, back);
+          await this.system(project, agent, `Symbio: ${back}'s peak hours are over, so you're back on it.`, false);
+        } else await this.store.update(project);
+        return;
       }
+      const peak = onlyPeak(project, agent.role, agent.model);
+      const next = agent.modelPinned ? undefined : usableModels(project, agent.role)[0];
+      if (next) {
+        // Peak hours: not mid-turn (the next turn starts on the new model, see wake).
+        if (peak && busy) return;
+        const previous = agent.model;
+        const held = agent.budgetHeld;
+        if (busy) await this.rt(agent).interrupt(agent.sessionId).catch(() => {});
+        agent.budgetHeld = false;
+        agent.problem = null;
+        if (peak) agent.peakFrom ??= previous;
+        await this.setModel(project, agent, next);
+        if (held || agent.status === "error") this.setStatus(project, agent, "idle");
+        const why = blockedWhy(project, agent.role, previous);
+        const after = peak ? ` You go back to ${agent.peakFrom} when its peak hours end.` : "";
+        await this.system(project, agent, `Symbio: you can't use ${previous} now (${why}), so you were switched to ${next}.${after}${busy || held ? " Continue where you left off." : ""}`, busy || held);
+        return;
+      }
+      if (agent.budgetHeld) return;
+      if (busy && !peak) await this.rt(agent).interrupt(agent.sessionId).catch(() => {});
+      agent.budgetHeld = true;
+      const why = blockedWhy(project, agent.role, agent.model);
+      const until = peak ? "its peak hours end" : "it can (a price, a limit, a new day or a raised limit)";
+      agent.problem = agent.modelPinned
+        ? `${agent.name} is pinned to ${agent.model}, which it can't use now (${why}): it waits until ${until}, or unpin it.`
+        : `No model ${agent.name} may use can be used now (${agent.model}: ${why}): it waits until one can.`;
+      if (agent.role === "coordinator") {
+        await this.log(project, { from: "symbio", to: "human", kind: "alert", text: `core is waiting: ${agent.problem} See the project's settings (Models, Budget).` });
+      }
+      // Working through peak hours: its turn ends on its own, then it waits.
+      if (!busy) this.setStatus(project, agent, "error");
+      await this.store.update(project);
+      bus.publish({ type: "project.updated", projectId: project.id });
+    } catch (err) {
+      console.error(`[models] ${project.name}/${agent.name}:`, (err as Error).message);
     }
   }
 
@@ -1413,7 +1452,7 @@ export class Team implements TeamCore {
     await runtime.switchModel(agent.sessionId, model, (await this.effortFor(project, agent, model, runtime)) ?? null);
     agent.model = model;
     // Held by the budget on its old model: this one is usable.
-    if (agent.budgetHeld && !budgetBlocked(project, agent.role).includes(model)) {
+    if (agent.budgetHeld && !blockedModels(project, agent.role).includes(model)) {
       agent.budgetHeld = false;
       agent.problem = null;
       if (agent.status === "error") this.setStatus(project, agent, "idle");
@@ -1458,7 +1497,7 @@ export class Team implements TeamCore {
       await this.note(project, coordinator, `Symbio: the human ${pinned ? "pinned" : "unpinned"} ${agent.name}${pinned ? ` to ${agent.model}` : ""}.`);
     }
     // Unpinned while the budget holds it: move it to a model it can use.
-    if (!pinned && agent.budgetHeld) await this.enforceBudget(project);
+    if (!pinned && agent.budgetHeld) await this.enforceModels(project);
     // Unpinned while waiting for its model: switch now, as an unpinned agent would have.
     if (!pinned && waiting) {
       agent.problem = null;
@@ -1874,7 +1913,10 @@ export class Team implements TeamCore {
    * and marking it so would leave it "working" until its next turn.
    */
   async wake(project: Project, agent: Agent, text: string, delivery: "queue" | "steer"): Promise<string | undefined> {
-    // Held by the budget: it reads this when its model can be used again (enforceBudget), not on it now.
+    // Its model can't be used now (peak hours that began during its last turn), or it was moved for them and
+    // they're over: settle that first, so this turn runs on the right model.
+    if (!agent.budgetHeld && (agent.peakFrom || blockedModels(project, agent.role).includes(agent.model))) await this.enforceModel(project, agent);
+    // Held (the budget, peak hours): it reads this when its model can be used again (enforceModels), not on it now.
     if (agent.budgetHeld) {
       await this.rt(agent).note(agent.sessionId, text);
       return undefined;

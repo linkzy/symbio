@@ -405,6 +405,14 @@ export const AGENT_UPDATES: AgentUpdate[] = [
       "limits are per provider or model, a limit; the others are refused the same way. Prefer the models that still have " +
       "budget when you assign work.",
   },
+  {
+    id: "2026-12-05-peak-hours",
+    text:
+      "Peak hours: the human can mark models not to be used during their provider's peak hours (when it charges more); your " +
+      "brief lists them. During those hours Symbio moves agents on them to another model at the end of their turn (pinned ones " +
+      "wait) and back when the hours end, and you're told. spawn_agent and model changes refuse them meanwhile. Leave work that " +
+      "needs those models for outside the peak hours when you can.",
+  },
 ];
 
 /** Entries a project hasn't been told about yet. */

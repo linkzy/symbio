@@ -342,6 +342,13 @@ function standingSection(project: Project): string {
   if (project.allowInstalls) lines.push("Installing the software the work needs (packages, tools) is fine without asking.");
   const budget = budgetLine(project);
   if (budget) lines.push(budget);
+  if (project.avoidPeak?.length) {
+    lines.push(
+      `**Peak hours:** ${project.avoidPeak.join(", ")} ${project.avoidPeak.length === 1 ? "isn't" : "aren't"} used during ${project.avoidPeak.length === 1 ? "its" : "their"} provider's peak hours (when it charges more). ` +
+        "Then Symbio moves agents on them to another model at the end of their turn (pinned ones wait) and back when the hours end; " +
+        "you're told when it happens. Leave work that needs those models for outside the peak hours when you can.",
+    );
+  }
   if (!lines.length) return "";
   return `## What the team may do without asking
 

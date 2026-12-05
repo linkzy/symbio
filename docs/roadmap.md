@@ -122,6 +122,9 @@ German (#70), three languages at a time (more once these are in). All [good firs
 
 Collected, not sorted or promised yet.
 
+- **Subscription allowances, read live.** OpenCode Go reports its usage limits (a 5-hour window worth 20% of the
+  month, a weekly one worth 50%, the month) with when each resets: Symbio could move the team off a plan's models
+  before a limit is reached and back after it resets, like peak hours.
 - **Images as before and after** in a task's changes, side by side, instead of a text diff.
 - **Gemini CLI (more agent CLIs).** Run teams on the agent tools people already use and pay for.
   Claude Code (#74) and Codex (#75) came first; each is an adapter behind `AgentRuntime`.

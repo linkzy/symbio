@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useState } from "react";
-import { Check, Crown, Eye, Lock, Search } from "lucide-react";
+import { Check, Clock, Crown, Eye, Lock, Search } from "lucide-react";
 import { api, type ModelInfo, type RuntimeKind } from "./api";
 import { useI18n } from "./i18n";
 
@@ -12,13 +12,16 @@ export interface ModelChoice {
   core: string[];
   /** Models only core may use (the locks); helpers never get them. */
   coreOnly: string[];
+  /** Models nobody uses during their provider's peak hours (the clocks; Project.avoidPeak). */
+  avoidPeak?: string[];
 }
 
 /** A project's saved choice, as the picker shows it: no roles set means everyone may use everything. */
-export function choiceOf(p: { allowedModels: string[]; coordinatorModel: string; coreModels?: string[]; coreOnlyModels?: string[] }): ModelChoice {
+export function choiceOf(p: { allowedModels: string[]; coordinatorModel: string; coreModels?: string[]; coreOnlyModels?: string[]; avoidPeak?: string[] }): ModelChoice {
   const coreOnly = (p.coreOnlyModels ?? []).filter((m) => p.allowedModels.includes(m));
   const core = p.coreModels?.length ? p.allowedModels.filter((m) => p.coreModels!.includes(m) || coreOnly.includes(m)) : [...p.allowedModels];
-  return { allowed: [...p.allowedModels], coordinator: p.coordinatorModel, core, coreOnly };
+  const avoidPeak = (p.avoidPeak ?? []).filter((m) => p.allowedModels.includes(m));
+  return { allowed: [...p.allowedModels], coordinator: p.coordinatorModel, core, coreOnly, avoidPeak };
 }
 
 /** The models an agent of this role may use (the same rule as the server's modelsFor). */
@@ -34,7 +37,7 @@ export function modelsForRole(p: { allowedModels: string[]; coreModels?: string[
 }
 
 /** What to send to the server for a choice (it collapses "everything crowned, nothing locked" to no roles). */
-export const choiceBody = (c: ModelChoice) => ({ allowedModels: c.allowed, coordinatorModel: c.coordinator, coreModels: c.core, coreOnlyModels: c.coreOnly });
+export const choiceBody = (c: ModelChoice) => ({ allowedModels: c.allowed, coordinatorModel: c.coordinator, coreModels: c.core, coreOnlyModels: c.coreOnly, avoidPeakModels: c.avoidPeak ?? [] });
 
 /**
  * Choose which models the project may use and who may use each: click a model to allow it, the
@@ -44,7 +47,16 @@ export function ModelPicker(props: { value: ModelChoice; onChange: (next: ModelC
   const { t, locale } = useI18n();
   const { value, onChange } = props;
   const { allowed, core, coreOnly } = value;
+  const avoidPeak = value.avoidPeak ?? [];
   const [models, setModels] = useState<ModelInfo[] | null>(null);
+  // Providers with peak hours set (Settings → Model prices): only their models can avoid them.
+  const [peak, setPeak] = useState<Record<string, boolean> | null>(null);
+  useEffect(() => {
+    api
+      .peakHours()
+      .then((v) => setPeak(v.now))
+      .catch(() => setPeak({}));
+  }, []);
   const [error, setError] = useState<string | null>(null);
   const [query, setQuery] = useState("");
   const [freeOnly, setFreeOnly] = useState(false);
@@ -99,12 +111,13 @@ export function ModelPicker(props: { value: ModelChoice; onChange: (next: ModelC
   }, [visible, pinned, locale]); // eslint-disable-line react-hooks/exhaustive-deps
 
   /** Every change goes through here: keeps the lists consistent and core on a model it may use. */
-  const set = (next: { allowed: string[]; core: string[]; coreOnly: string[] }) => {
+  const set = (next: { allowed: string[]; core: string[]; coreOnly: string[]; avoidPeak?: string[] }) => {
     const allowedNext = [...new Set(next.allowed)];
     const coreOnlyNext = [...new Set(next.coreOnly)].filter((m) => allowedNext.includes(m));
     const coreNext = allowedNext.filter((m) => next.core.includes(m) || coreOnlyNext.includes(m));
     const coordinator = coreNext.includes(value.coordinator) ? value.coordinator : (coreNext[0] ?? "");
-    onChange({ allowed: allowedNext, core: coreNext, coreOnly: coreOnlyNext, coordinator });
+    const avoidNext = [...new Set(next.avoidPeak ?? avoidPeak)].filter((m) => allowedNext.includes(m));
+    onChange({ allowed: allowedNext, core: coreNext, coreOnly: coreOnlyNext, coordinator, avoidPeak: avoidNext });
   };
   // A newly allowed model is core's too when core may use everything so far (or nothing yet).
   const crownNew = core.length === 0 || core.length === allowed.length;
@@ -122,6 +135,10 @@ export function ModelPicker(props: { value: ModelChoice; onChange: (next: ModelC
   const toggleLock = (ref: string) => {
     if (allowed.includes(ref) && coreOnly.includes(ref)) set({ allowed, core, coreOnly: coreOnly.filter((r) => r !== ref) });
     else set({ allowed: allowed.includes(ref) ? allowed : [...allowed, ref], core: [...core, ref], coreOnly: [...coreOnly, ref] });
+  };
+  const togglePeak = (ref: string) => {
+    if (allowed.includes(ref) && avoidPeak.includes(ref)) set({ allowed, core, coreOnly, avoidPeak: avoidPeak.filter((r) => r !== ref) });
+    else set({ allowed: allowed.includes(ref) ? allowed : [...allowed, ref], core: allowed.includes(ref) || !crownNew ? core : [...core, ref], coreOnly, avoidPeak: [...avoidPeak, ref] });
   };
   const selectAll = () => {
     const added = visible.map((m) => m.ref).filter((r) => !allowed.includes(r));
@@ -160,7 +177,8 @@ export function ModelPicker(props: { value: ModelChoice; onChange: (next: ModelC
         </button>
       </div>
       <div className="model-legend small subtle">
-        <Eye size={12} /> {t("agents.models.legend.vision")} · <Crown size={12} /> {t("agents.models.legend.crown")} · <Lock size={12} /> {t("agents.models.legend.lock")}
+        <Eye size={12} /> {t("agents.models.legend.vision")} · <Crown size={12} /> {t("agents.models.legend.crown")} · <Lock size={12} /> {t("agents.models.legend.lock")} · <Clock size={12} />{" "}
+        {t("agents.models.legend.peak")}
       </div>
       <div className="model-summary">
         {allowed.length === 0 ? (
@@ -185,6 +203,8 @@ export function ModelPicker(props: { value: ModelChoice; onChange: (next: ModelC
               const on = allowed.includes(m.ref);
               const crowned = on && core.includes(m.ref);
               const locked = on && coreOnly.includes(m.ref);
+              const avoided = on && avoidPeak.includes(m.ref);
+              const hasPeak = peak ? m.providerID in peak : false;
               return (
                 <div key={m.ref} className={`model-row ${on ? "on" : ""}`} onClick={() => toggle(m.ref)}>
                   <span className="check-box">{on && <Check size={11} strokeWidth={3} />}</span>
@@ -215,6 +235,25 @@ export function ModelPicker(props: { value: ModelChoice; onChange: (next: ModelC
                     }}
                   >
                     <Lock size={13} />
+                  </button>
+                  <button
+                    className={`peak-btn ${avoided ? "on" : ""}`}
+                    disabled={!hasPeak && !avoided}
+                    title={
+                      !hasPeak
+                        ? t("agents.models.peakNone", { provider: m.providerID })
+                        : avoided
+                          ? t(peak?.[m.providerID] ? "agents.models.peakAvoidedNow" : "agents.models.peakAvoided")
+                          : t("agents.models.peakAvoid")
+                    }
+                    aria-pressed={avoided}
+                    aria-label={t("agents.models.peakAvoid")}
+                    onClick={(e) => {
+                      e.stopPropagation();
+                      togglePeak(m.ref);
+                    }}
+                  >
+                    <Clock size={13} />
                   </button>
                 </div>
               );

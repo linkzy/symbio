@@ -158,6 +158,13 @@ being merged (unless core forces the merge).
   (`uncoveredReason`, kept in `budgetState.uncovered` with the reason): no price (a $0 one counts), or,
   for a side counted per provider or model, no limit for it. `setBudget` refuses a budget that leaves
   core or the helpers no model; a held core is reported to the human as an alert.
+- **Peak hours** (Settings → Model prices → Peak hours, per provider: `peak.ts`; the clock in a
+  project's models: `Project.avoidPeak`): `team/peak.ts` puts the avoided models whose provider is in
+  its peak hours in `Project.peakNow` every minute and tells the human (`info`). They're blocked like
+  the budget's (`blockedModels`), but without interrupting: `Team.enforceModel` moves an unpinned agent
+  between turns (from `wake` before its next prompt, or at the next check once idle), remembering
+  `agent.peakFrom`, and brings it back when the hours end; a pinned one (or one with nothing else) is
+  held (`budgetHeld`) and finishes its current turn. Every agent's brief lists the avoided models.
 - **Helpers at a time** (Project settings → Team; `Project.maxHelpers`): `spawn_agent` refuses a helper
   past it (helpers not stopped count; one-off reviewers don't; the human can still create one past it),
   saying to reuse one (`assign_task`) or stop one first. core's brief states it.

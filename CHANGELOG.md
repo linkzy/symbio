@@ -5,6 +5,11 @@ versions follow [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+- **Peak hours**: set when a provider charges more (Settings → Model prices → *Peak hours*; DeepSeek's published
+  hours, 01–04 and 06–10 UTC on weekdays, are a preset), then use the new clock in a project's models to keep a model
+  out of use during them. Agents on it move to another model at the end of their turn (pinned ones wait) and go back
+  when the hours end; you're told when they start and end.
+
 ## [0.45.0]
 
 - **An advanced budget** (Project settings → Budget → *Advanced*): on top of the project's limits, limits for core and

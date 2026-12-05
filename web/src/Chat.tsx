@@ -365,7 +365,7 @@ export function Chat({ project, agent }: { project: Project; agent: Agent }) {
               >
                 {[...new Set([agent.model, ...modelsForRole(project, agent.role)])].map((m) => (
                   <option key={m} value={m} disabled={!modelsForRole(project, agent.role).includes(m) || blockedFor(project, agent.role).includes(m)}>
-                    {blockedFor(project, agent.role).includes(m) ? `${m} — ${t("budget.notUsable")}` : m}
+                    {blockedFor(project, agent.role).includes(m) ? `${m} — ${t((project.budgetState?.blocked?.[agent.role === "coordinator" ? "core" : "helpers"] ?? []).includes(m) ? "budget.notUsable" : "peak.notNow")}` : m}
                   </option>
                 ))}
               </select>
@@ -1053,7 +1053,7 @@ function PinButton({ project, agent }: { project: Project; agent: Agent }) {
   );
 }
 
-/** Models the budget keeps this role from (no price, no limit, or used up). */
+/** Models this role can't use now: the budget keeps it from them (no price, no limit, or used up), or their peak hours. */
 function blockedFor(project: Project, role: Agent["role"]): string[] {
-  return project.budgetState?.blocked?.[role === "coordinator" ? "core" : "helpers"] ?? [];
+  return [...(project.budgetState?.blocked?.[role === "coordinator" ? "core" : "helpers"] ?? []), ...(project.peakNow ?? [])];
 }

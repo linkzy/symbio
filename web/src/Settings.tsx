@@ -9,6 +9,7 @@ import { ProvidersSection } from "./Providers";
 import { AppearanceSection } from "./Appearance";
 import { RuntimesSection, useRuntimes } from "./Runtimes";
 import { CostsSection, PricesSection } from "./Usage";
+import { PeakHoursSection } from "./PeakHours";
 import { RemoteSection } from "./Remote";
 import { RunningSection } from "./Running";
 import { UpdatesSection } from "./Updates";
@@ -208,6 +209,7 @@ export function Settings() {
         <>
           <CostsSection />
           <PricesSection />
+          <PeakHoursSection />
         </>
       )}
 

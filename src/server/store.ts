@@ -49,8 +49,13 @@ export interface Agent {
   effort?: { level: string; by: "human" | "coordinator" } | null;
   /** A pinned agent waiting for its model to respond again: the next retry, which one, since when. */
   modelWait?: { until: number; attempt: number; since: number; error: string; alerted?: boolean } | null;
-  /** Held because the budget for its model is used (team/budget.ts): woken when the model is usable again. */
+  /**
+   * Held because it can't use its model now (the budget, team/budget.ts, or its peak hours, team/peak.ts)
+   * and has nothing else (or is pinned to it): woken when the model is usable again.
+   */
   budgetHeld?: boolean;
+  /** Moved off this model for its peak hours: it goes back to it when they end (team/peak.ts). */
+  peakFrom?: string | null;
   status: AgentStatus;
   /** Why the agent can't continue on its own (e.g. every allowed model failed); null when fine. */
   problem?: string | null;
@@ -208,6 +213,10 @@ export interface Project {
   allowInstalls?: boolean;
   /** Which notifications the project sends (notifier.ts): everything (unset), only what waits on the human, or none. */
   notify?: NotifyLevel;
+  /** Models not used during their provider's peak hours (peak.ts, team/peak.ts). */
+  avoidPeak?: string[];
+  /** Of those, the ones in their peak hours now (kept from every agent until they end). */
+  peakNow?: string[];
   /** Spending limits (team/budget.ts), in USD of estimated cost. Unset: no limit. */
   budget?: Budget;
   /** Where the project stands against its budget: today's start, the warnings given, the limits the human went past. */
@@ -560,20 +569,30 @@ export function modelsFor(project: Pick<Project, "allowedModels" | "coreModels" 
   return helpers.length ? helpers : allowed;
 }
 
-/** The models an agent of this role can't use now: their budget is used (BudgetState.blocked). */
-export function budgetBlocked(project: Pick<Project, "budgetState">, role: Agent["role"]): string[] {
-  return project.budgetState?.blocked?.[role === "coordinator" ? "core" : "helpers"] ?? [];
+/** The models an agent of this role can't use now: the budget keeps it from them (BudgetState.blocked), or their peak hours. */
+export function blockedModels(project: Pick<Project, "budgetState" | "peakNow">, role: Agent["role"]): string[] {
+  const budget = project.budgetState?.blocked?.[role === "coordinator" ? "core" : "helpers"] ?? [];
+  return [...new Set([...budget, ...(project.peakNow ?? [])])];
 }
 
-/** Why the budget keeps an agent of this role from a model, in words (after "can't use it:"). */
-export function budgetWhy(project: Pick<Project, "budgetState">, role: Agent["role"], model: string): string {
-  const why = project.budgetState?.uncovered?.[role === "coordinator" ? "core" : "helpers"]?.[model];
-  return why === "price" ? "it has no price, so the budget can't count it" : why === "limit" ? "the budget has no limit for it" : "its budget is used";
+/** Kept from it only by its peak hours (not by the budget): agents finish their turn and come back after. */
+export function onlyPeak(project: Pick<Project, "budgetState" | "peakNow">, role: Agent["role"], model: string): boolean {
+  return (project.peakNow ?? []).includes(model) && !(project.budgetState?.blocked?.[role === "coordinator" ? "core" : "helpers"] ?? []).includes(model);
 }
 
-/** The models an agent of this role may use and isn't kept from by the budget (can be empty). */
-export function usableModels(project: Pick<Project, "allowedModels" | "coreModels" | "coreOnlyModels" | "budgetState">, role: Agent["role"]): string[] {
-  const blocked = budgetBlocked(project, role);
+/** Why an agent of this role can't use a model now, in words (after "can't use it:"). */
+export function blockedWhy(project: Pick<Project, "budgetState" | "peakNow">, role: Agent["role"], model: string): string {
+  const side = role === "coordinator" ? "core" : "helpers";
+  const why = project.budgetState?.uncovered?.[side]?.[model];
+  if (why === "price") return "it has no price, so the budget can't count it";
+  if (why === "limit") return "the budget has no limit for it";
+  if ((project.budgetState?.blocked?.[side] ?? []).includes(model)) return "its budget is used";
+  return "it's in its provider's peak hours, which this project avoids";
+}
+
+/** The models an agent of this role may use and isn't kept from now (can be empty). */
+export function usableModels(project: Pick<Project, "allowedModels" | "coreModels" | "coreOnlyModels" | "budgetState" | "peakNow">, role: Agent["role"]): string[] {
+  const blocked = blockedModels(project, role);
   return modelsFor(project, role).filter((m) => !blocked.includes(m));
 }
 

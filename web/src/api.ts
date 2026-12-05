@@ -307,6 +307,9 @@ export interface Project {
   notify?: "all" | "important" | "off";
   /** Spending limits, in USD of estimated cost. */
   budget?: Budget;
+  /** Models not used during their provider's peak hours, and those in them now. */
+  avoidPeak?: string[];
+  peakNow?: string[];
   budgetState?: { day: string; pausedFor?: string; blocked?: Partial<Record<BudgetSide, string[]>> };
   /** Every reported task gets a reviewer before core sees it. */
   requireReviewer?: boolean;
@@ -551,6 +554,23 @@ export interface Job {
   nextRun: number | null;
   runs: JobRun[];
   createdAt: number;
+}
+
+/** A provider's peak hours (Settings → Model prices → Peak hours). Days: 0 = Sunday. */
+export interface PeakWindow {
+  days: number[];
+  from: string;
+  to: string;
+}
+export interface PeakHours {
+  timeZone: "UTC" | "local";
+  windows: PeakWindow[];
+}
+export interface PeakHoursView {
+  hours: Record<string, PeakHours>;
+  presets: { id: string; name: string; source: string; hours: PeakHours }[];
+  /** Whether each provider is in its peak hours now. */
+  now: Record<string, boolean>;
 }
 
 export interface BudgetLimits {
@@ -981,6 +1001,8 @@ export const api = {
   history: (projectId: string, agentId: string) => call<any[]>("GET", `/projects/${projectId}/agents/${agentId}/history`),
   projectUsage: (projectId: string) => call<ProjectUsage>("GET", `/projects/${projectId}/usage`),
   prices: () => call<Record<string, PriceInfo>>("GET", "/prices"),
+  peakHours: () => call<PeakHoursView>("GET", "/peak-hours"),
+  setPeakHours: (provider: string, hours: PeakHours | null) => call<{ ok: true }>("PUT", "/peak-hours", { provider, hours }),
   usageAverage: () =>
     call<{
       perDay: { input: number; output: number; reasoning: number; cacheRead: number; cacheWrite: number };

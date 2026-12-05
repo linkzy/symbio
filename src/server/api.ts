@@ -31,7 +31,8 @@ import type { Team } from "./team.js";
 import type { Connections } from "./connections.js";
 import { describeSchedule } from "./schedule.js";
 import { averageDailyUsage, modelsUsed, projectUsage, type Price } from "./costs.js";
-import { budgetBlocked, budgetWhy, defaultModel, globalDir, modelsFor, type SideBudget } from "./store.js";
+import { cleanHours, inPeak, PEAK_PRESETS } from "./peak.js";
+import { blockedModels, blockedWhy, defaultModel, globalDir, modelsFor, type SideBudget } from "./store.js";
 
 // Debug routes pass OpenCode responses through, which can contain provider keys.
 const DEBUG = process.env.SYMBIO_DEBUG === "1";
@@ -65,6 +66,25 @@ export function createApi(store: Store, runtime: OpencodeRuntime, team: Team, co
     bus.publish({ type: "prices.updated" });
     // A new price changes what the budgets count.
     for (const project of store.list()) void team.budgets.check(project).catch(() => {});
+    return c.json({ ok: true });
+  });
+
+  // Peak hours per provider (peak.ts), the known schedules, and which providers are in them now.
+  api.get("/peak-hours", async (c) => {
+    const hours = await team.peak.book.all();
+    return c.json({ hours, presets: PEAK_PRESETS, now: Object.fromEntries(Object.entries(hours).map(([p, h]) => [p, inPeak(h)])) });
+  });
+
+  api.put("/peak-hours", async (c) => {
+    const body = await c.req.json<{ provider?: string; hours?: unknown }>();
+    if (!body.provider || !/^[\w.-]+$/.test(body.provider)) return c.json({ error: "provider is required (its id, like deepseek)" }, 400);
+    try {
+      await team.peak.book.set(body.provider, body.hours ? cleanHours(body.hours) : null);
+    } catch (err) {
+      return c.json({ error: (err as Error).message }, 400);
+    }
+    bus.publish({ type: "prices.updated" });
+    for (const project of store.list()) if (project.avoidPeak?.length || project.peakNow?.length) await team.peak.check(project).catch(() => {});
     return c.json({ ok: true });
   });
 
@@ -653,6 +673,7 @@ export function createApi(store: Store, runtime: OpencodeRuntime, team: Team, co
       rulesRegister?: boolean;
       coreModels?: string[];
       coreOnlyModels?: string[];
+      avoidPeakModels?: string[];
       runtime?: RuntimeKind;
       autonomy?: Autonomy;
       depth?: Depth;
@@ -711,6 +732,11 @@ export function createApi(store: Store, runtime: OpencodeRuntime, team: Team, co
     // New projects decide on their own unless created otherwise (a reopened one keeps its setting).
     if (body.autonomy === "ask" && !project.agents.length && project.autonomy === "decide") {
       project.autonomy = "ask";
+      await store.update(project);
+    }
+    const avoid = (body.avoidPeakModels ?? []).filter((m) => allowed.includes(m));
+    if (avoid.length && !project.agents.length) {
+      project.avoidPeak = [...new Set(avoid)];
       await store.update(project);
     }
     if (roles.coreModels || roles.coreOnlyModels) {
@@ -828,6 +854,7 @@ export function createApi(store: Store, runtime: OpencodeRuntime, team: Team, co
       subRepositories?: boolean;
       coreMode?: CoreMode;
       reviewBy?: ReviewBy;
+      avoidPeakModels?: string[];
       coreModels?: string[];
       coreOnlyModels?: string[];
       modelEfforts?: Record<string, string | null>;
@@ -986,6 +1013,11 @@ export function createApi(store: Store, runtime: OpencodeRuntime, team: Team, co
       if (!project.allowedModels.includes(body.coordinatorModel)) project.allowedModels.unshift(body.coordinatorModel);
     }
     if (!modelsFor(project, "coordinator").includes(project.coordinatorModel)) project.coordinatorModel = defaultModel(project, "coordinator");
+    // The models avoided in their peak hours: among the allowed ones (a model taken away takes its mark with it).
+    const avoidChanged = body.avoidPeakModels !== undefined;
+    const avoid = [...new Set(body.avoidPeakModels ?? project.avoidPeak ?? [])].filter((m) => project.allowedModels.includes(m));
+    if (avoid.length) project.avoidPeak = avoid;
+    else delete project.avoidPeak;
     // Agents on a model their role may no longer use move to their role's default.
     for (const agent of project.agents) {
       if (agent.status === "stopped" || modelsFor(project, agent.role).includes(agent.model)) continue;
@@ -995,7 +1027,8 @@ export function createApi(store: Store, runtime: OpencodeRuntime, team: Team, co
     }
     await store.update(project);
     bus.publish({ type: "project.updated", projectId: project.id });
-    if (body.allowedModels?.length || rolesChanged || body.name?.trim() || body.connections || coauthorsChanged || body.maxHelpers !== undefined) {
+    if (avoidChanged || body.allowedModels?.length) await team.peak.check(project).catch(() => {});
+    if (body.allowedModels?.length || rolesChanged || avoidChanged || body.name?.trim() || body.connections || coauthorsChanged || body.maxHelpers !== undefined) {
       // Briefs mention the project name, allowed models, whether commits may name the AI and the helper limit.
       for (const agent of project.agents.filter((a) => a.status !== "stopped")) {
         await team.refreshInstructions(project, agent).catch(() => {});
@@ -1426,8 +1459,8 @@ export function createApi(store: Store, runtime: OpencodeRuntime, team: Team, co
       return c.json({ error: agent.role === "coordinator" ? "Pick one of the models core may use." : "Pick one of the models helpers may use." }, 400);
     }
     if (agent.status === "stopped") return c.json({ error: `${agent.name} is stopped.` }, 400);
-    if (budgetBlocked(project, agent.role).includes(model)) {
-      return c.json({ error: `${model} can't be used under the budget: ${budgetWhy(project, agent.role, model)}. See the project's settings (Budget), or pick another model.` }, 400);
+    if (blockedModels(project, agent.role).includes(model)) {
+      return c.json({ error: `${model} can't be used now: ${blockedWhy(project, agent.role, model)}. See the project's settings (Models, Budget), or pick another model.` }, 400);
     }
     if (model !== agent.model) await team.setModel(project, agent, model);
     return c.json(project);

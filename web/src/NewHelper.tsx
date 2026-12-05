@@ -12,7 +12,8 @@ export function NewHelperDialog({ project, onClose, onCreated }: { project: Proj
   const { t } = useI18n();
   const models = modelsForRole(project, "worker");
   // Models the budget keeps the helpers from (no price, no limit, or used up): listed, not offered.
-  const blocked = project.budgetState?.blocked?.helpers ?? [];
+  const budgetBlocked = project.budgetState?.blocked?.helpers ?? [];
+  const blocked = [...budgetBlocked, ...(project.peakNow ?? [])];
   const usable = models.filter((m) => !blocked.includes(m));
   const [name, setName] = useState("");
   const [purpose, setPurpose] = useState("");
@@ -71,7 +72,7 @@ export function NewHelperDialog({ project, onClose, onCreated }: { project: Proj
         <select value={model} onChange={(e) => setModel(e.target.value)}>
           {models.map((m) => (
             <option key={m} value={m} disabled={blocked.includes(m)}>
-              {blocked.includes(m) ? `${m} — ${t("budget.notUsable")}` : m}
+              {blocked.includes(m) ? `${m} — ${t(budgetBlocked.includes(m) ? "budget.notUsable" : "peak.notNow")}` : m}
             </option>
           ))}
         </select>
