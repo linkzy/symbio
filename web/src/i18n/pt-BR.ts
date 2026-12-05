@@ -156,6 +156,8 @@ export const ptBR: Partial<Record<MessageKey, string>> = {
   "budget.rows.spent": "Gasto {amount} · hoje {today}",
   "budget.rows.stopped": "limite atingido, fora de uso",
   "budget.rows.unpriced": "Sem preço: não é usado. Defina o preço para dar um orçamento a ele ($0 se a sua assinatura o cobre).",
+  "budget.rows.noPriceYet": "Fora de uso: o Symbio não tem preço para ele (ainda)",
+  "budget.rows.unsaved": "Ainda não salvo",
   "budget.rows.noLimit": "Sem limite: não é usado",
   "budget.side.unpriced": "Não usados, sem preço: {models}.",
   "budget.unusable": "Com um orçamento, modelos sem preço não são usados, porque o Symbio não consegue contá-los: {models}. Defina o preço deles ($0 se a sua assinatura os cobre).",

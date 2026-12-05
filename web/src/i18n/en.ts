@@ -155,6 +155,8 @@ export const en = {
   "budget.rows.spent": "Spent {amount} · today {today}",
   "budget.rows.stopped": "limit reached, not in use",
   "budget.rows.unpriced": "No price: not used. Set its price to give it a budget ($0 if your subscription covers it).",
+  "budget.rows.noPriceYet": "Not used: Symbio has no price for it (yet)",
+  "budget.rows.unsaved": "Not saved yet",
   "budget.rows.noLimit": "No limit: not used",
   "budget.side.unpriced": "Not used, without a price: {models}.",
   "budget.unusable": "With a budget, models without a price aren't used, since Symbio can't count them: {models}. Set their price ($0 if your subscription covers them).",

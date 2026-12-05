@@ -182,6 +182,12 @@ export class Budgets {
         return [side, { spent: costIn(used), today: costIn(used, start), models }];
       }),
     );
+    // A model kept out for having no price that has one now (a provider just connected, its catalog read
+    // since): look again rather than wait for the next minute's check.
+    const priced = spending.priced;
+    if (spending.reliable && priced && SIDES.some((side) => Object.entries(state?.uncovered?.[side] ?? {}).some(([m, why]) => why === "price" && priced(m)))) {
+      void this.check(project).catch(() => {});
+    }
     return { budget: project.budget ?? null, spent: spending.cost, today, pausedFor: state?.pausedFor ?? null, blocked: state?.blocked ?? null, uncovered: state?.uncovered ?? null, sides };
   }
 

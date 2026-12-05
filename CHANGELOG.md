@@ -5,6 +5,10 @@ versions follow [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+- **Budget rows say why a model isn't used**: no price yet, no limit, or its limit reached; and "Not saved yet" while
+  a change is pending. Before, every case read "limit reached", even a model you had just given a limit. A model just
+  added through a newly connected provider gets its price read again sooner, instead of after up to ten minutes.
+
 ## [0.46.0]
 
 - **Peak hours**: set when a provider charges more (Settings → Model prices → *Peak hours*; DeepSeek's published

@@ -145,11 +145,16 @@ export class Pricing {
     this.loaded = this.book.load();
   }
 
-  private async catalogModels(): Promise<any[]> {
+  private async catalogModels(want: string[] = []): Promise<any[]> {
     const running = this.runtimes().filter((r) => r.state === "running");
     if (!running.length) return this.catalog?.models ?? [];
     const kinds = running.map((r) => r.kind).join();
-    if (!this.catalog || this.catalog.kinds !== kinds || Date.now() - this.catalog.at > 10 * 60_000) {
+    const age = this.catalog ? Date.now() - this.catalog.at : Infinity;
+    // A model asked about that the catalog doesn't have (a provider connected since it was read): read
+    // it again, at most every two minutes.
+    const known = new Set((this.catalog?.models ?? []).map((m) => `${m.providerID}/${m.id}`));
+    const missing = want.some((ref) => !known.has(ref));
+    if (!this.catalog || this.catalog.kinds !== kinds || age > 10 * 60_000 || (missing && age > 120_000)) {
       const lists = await Promise.all(running.map((r) => r.listModels().catch(() => [])));
       this.catalog = { at: Date.now(), kinds, models: lists.flat().map((m) => m.raw) };
     }
@@ -184,7 +189,7 @@ export class Pricing {
 
   async pricesFor(refs: string[]) {
     await this.loaded;
-    return resolvePrices([...new Set(refs)], this.book.prices, await this.catalogModels().catch(() => []));
+    return resolvePrices([...new Set(refs)], this.book.prices, await this.catalogModels(refs).catch(() => []));
   }
 
   async setPrice(model: string, price: Price | null) {

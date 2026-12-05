@@ -48,6 +48,7 @@ test("a helpers' model limit moves unpinned helpers off it and holds pinned ones
   await helpers.getByText("The helpers would have no model they can use under this budget").waitFor();
   assert.equal(await section.getByRole("button", { name: "Save", exact: true }).isDisabled(), true);
   await helpers.getByLabel(`Helpers: ${MODEL}, In all`).fill(String(limit));
+  await helpers.locator("tr", { hasText: MODEL }).first().getByText("Not saved yet").waitFor();
   await helpers.locator("tr", { hasText: MODEL_2 }).getByText("No limit: not used").waitFor();
   await helpers.getByLabel(`Helpers: ${MODEL_2}, In all`).fill("100");
   await section.getByRole("button", { name: "Save", exact: true }).click();

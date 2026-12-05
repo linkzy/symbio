@@ -597,6 +597,8 @@ export interface BudgetStatus {
   pausedFor: string | null;
   /** Models a side can't use now (a provider's or model's limit is reached). */
   blocked: Partial<Record<BudgetSide, string[]>> | null;
+  /** Of those, the ones the budget can't count (no price) or has no limit for. */
+  uncovered: Partial<Record<BudgetSide, Record<string, "price" | "limit">>> | null;
   /** Each side's spending, and per model it may use or has used (priced: it can have a limit). */
   sides: Record<BudgetSide, { spent: number; today: number; models: { model: string; priced: boolean; spent: number; today: number }[] }>;
 }

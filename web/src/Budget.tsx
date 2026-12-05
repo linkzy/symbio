@@ -238,7 +238,12 @@ export function BudgetSection({ project, onChanged }: { project: Project; onChan
               {rows.map((row) => {
                 const pair = s.rows[row.key] ?? { total: "", daily: "" };
                 const unlimited = row.priced && !amountSet(pair);
-                const stopped = !unlimited && (s.by === "model" ? blocked.includes(row.key) : blocked.some((m) => providerOf(m) === row.key));
+                // What the server did with the saved budget, and why: a changed row isn't saved yet.
+                const saved = project.budget?.[side]?.by === s.by ? project.budget[side]?.rows?.[row.key] : undefined;
+                const changed = JSON.stringify(pairOf(saved)) !== JSON.stringify(pair);
+                const mine = (m: string) => (s.by === "model" ? m === row.key : providerOf(m) === row.key);
+                const reasons = Object.entries(status?.uncovered?.[side] ?? {}).filter(([m]) => mine(m)).map(([, why]) => why);
+                const why = changed || unlimited ? null : !blocked.some(mine) ? null : reasons.includes("price") ? "price" : reasons.includes("limit") ? "limit" : "spent";
                 return (
                   <tr key={row.key} className={row.priced ? "" : "unpriced"}>
                     <td>
@@ -246,8 +251,9 @@ export function BudgetSection({ project, onChanged }: { project: Project; onChan
                       {row.priced ? (
                         <>
                           <span className="hint">{t("budget.rows.spent", { amount: shownMoney(row.spent), today: shownMoney(row.today) })}</span>
-                          {stopped && <span className="hint budget-stopped">{t("budget.rows.stopped")}</span>}
+                          {why && <span className="hint budget-stopped">{t(why === "price" ? "budget.rows.noPriceYet" : why === "limit" ? "budget.rows.noLimit" : "budget.rows.stopped")}</span>}
                           {unlimited && <span className="hint budget-stopped">{t("budget.rows.noLimit")}</span>}
+                          {changed && !unlimited && <span className="hint">{t("budget.rows.unsaved")}</span>}
                         </>
                       ) : (
                         <span className="hint budget-unpriced">
