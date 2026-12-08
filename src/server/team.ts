@@ -20,6 +20,8 @@ import { blockedModels, blockedWhy, defaultModel, onlyPeak, globalDir, modelsFor
 import { accountUsage, emptyUsage, Pricing } from "./costs.js";
 import { Budgets, hasBudget, uncoveredReason } from "./team/budget.js";
 import { PeakBook } from "./peak.js";
+import { UsageLedger } from "./usage-ledger.js";
+import type { Allowances } from "./allowance.js";
 import { PeakWatch } from "./team/peak.js";
 import { Schedules } from "./team/schedules.js";
 import { StartOffers } from "./team/start-offer.js";
@@ -143,6 +145,10 @@ export class Team implements TeamCore {
     modelsOf: (project, side) => modelsFor(project, side === "core" ? "coordinator" : "worker"),
     enforce: (project) => this.enforceModels(project),
   });
+  /** Every project's use per model and day (usage-ledger.ts), for Settings → Usage and costs. */
+  readonly ledger = new UsageLedger(globalDir, () => this.store.list());
+  /** Subscription allowances read live (allowance.ts); set at startup, with the secret vault. */
+  allowances: Allowances | null = null;
   /** Peak hours: the providers' (peak.ts), and the models each project avoids then (team/peak.ts). */
   readonly peak = new PeakWatch(new PeakBook(globalDir), {
     projects: () => this.store.list(),
@@ -194,6 +200,7 @@ export class Team implements TeamCore {
     this.watchdog.start();
     this.budgets.start();
     this.peak.start();
+    this.ledger.start();
     this.schedules.start();
     this.startOffers.start();
     this.housekeeper.start();
@@ -229,6 +236,8 @@ export class Team implements TeamCore {
     this.watchdog.stop();
     this.budgets.stop();
     this.peak.stop();
+    this.ledger.stop();
+    this.allowances?.stop();
     this.schedules.stop();
     this.startOffers.stop();
   }

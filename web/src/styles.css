@@ -997,6 +997,24 @@ tr.file-view-target > td, tr.file-view-target > th { background: color-mix(in sr
 .lock-btn.on { color: var(--accent-text); opacity: 1; }
 .peak-btn:disabled { opacity: 0.2; cursor: default; background: none; color: var(--text-3); }
 .peak-btn.on { color: var(--amber); opacity: 1; }
+/* Settings → Usage and costs → Subscription allowances, Daily usage */
+.allowance-plan { display: flex; flex-direction: column; gap: 10px; padding: 12px; border: 1px solid var(--border); border-radius: var(--r); background: var(--bg-sunken); }
+.allowance-head { display: flex; align-items: center; gap: 8px; }
+.allowance-meter { display: flex; flex-direction: column; gap: 4px; }
+.allowance-meter-head { display: flex; justify-content: space-between; font-size: 13px; }
+.allowance-bar { height: 6px; border-radius: 3px; background: var(--surface-hover); overflow: hidden; }
+.allowance-fill { height: 100%; border-radius: 3px; }
+.allowance-fill.green { background: var(--green); }
+.allowance-fill.amber { background: var(--amber); }
+.allowance-fill.red { background: var(--red); }
+.allowance-warn { color: var(--red); }
+.daily-usage { width: 100%; border-collapse: separate; border-spacing: 2px; font-size: 12px; }
+.daily-usage th { font-weight: 500; color: var(--text-2); text-align: right; padding: 4px 6px; white-space: nowrap; }
+.daily-usage th:first-child, .daily-usage td:first-child { text-align: left; }
+.daily-usage td { text-align: right; padding: 4px 6px; border-radius: var(--r-sm); white-space: nowrap; vertical-align: top; }
+.daily-usage td .subtle { font-size: 11px; }
+.daily-usage tfoot td { border-top: 1px solid var(--border); font-weight: 500; }
+.daily-usage .daily-total { font-weight: 500; }
 /* Settings → Model prices → Peak hours */
 .peak-provider { display: flex; flex-direction: column; gap: 8px; padding: 12px; border: 1px solid var(--border); border-radius: var(--r); background: var(--bg-sunken); }
 .peak-provider-head { display: flex; align-items: center; gap: 8px; }

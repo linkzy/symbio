@@ -30,7 +30,8 @@ import { fileResponse, listDir, listShared, resolveFile, type ResolvedFile } fro
 import type { Team } from "./team.js";
 import type { Connections } from "./connections.js";
 import { describeSchedule } from "./schedule.js";
-import { averageDailyUsage, modelsUsed, projectUsage, type Price } from "./costs.js";
+import { averageDailyUsage, costOf, countedPrice, modelsUsed, projectUsage, tokensOf, type Price } from "./costs.js";
+import { PLANS, type PlanId } from "./allowance.js";
 import { cleanHours, inPeak, PEAK_PRESETS } from "./peak.js";
 import { blockedModels, blockedWhy, defaultModel, globalDir, modelsFor, type SideBudget } from "./store.js";
 
@@ -86,6 +87,41 @@ export function createApi(store: Store, runtime: OpencodeRuntime, team: Team, co
     bus.publish({ type: "prices.updated" });
     for (const project of store.list()) if (project.avoidPeak?.length || project.peakNow?.length) await team.peak.check(project).catch(() => {});
     return c.json({ ok: true });
+  });
+
+  // Subscription allowances, read live (allowance.ts): meters, pace and forecast. Never the key.
+  api.get("/allowances", async (c) => c.json(team.allowances ? await team.allowances.status() : []));
+
+  api.put("/allowances/:plan", async (c) => {
+    const plan = c.req.param("plan");
+    if (!team.allowances || !(plan in PLANS)) return c.json({ error: `Unknown plan "${plan}".` }, 404);
+    const body = await c.req.json<{ key?: string | null }>();
+    const key = typeof body.key === "string" ? body.key.trim() : null;
+    if (key !== null && (key.length < 8 || key.length > 400 || /\s/.test(key))) return c.json({ error: "That doesn't look like a key." }, 400);
+    await team.allowances.setKey(plan as PlanId, key);
+    return c.json(await team.allowances.status());
+  });
+
+  api.post("/allowances/:plan/refresh", async (c) => {
+    const plan = c.req.param("plan");
+    if (!team.allowances || !(plan in PLANS)) return c.json({ error: `Unknown plan "${plan}".` }, 404);
+    await team.allowances.poll(plan as PlanId);
+    return c.json(await team.allowances.status());
+  });
+
+  // Every project's use per day and model (usage-ledger.ts), with its estimated cost at today's prices.
+  api.get("/usage/daily", async (c) => {
+    const n = Math.min(60, Math.max(1, Number(c.req.query("days")) || 7));
+    const days = await team.ledger.days(n);
+    const models = [...new Set(days.flatMap((d) => Object.keys(d.models)))];
+    const prices = await team.pricing.pricesFor(models);
+    return c.json({
+      since: team.ledger.since,
+      days: days.map((d) => ({
+        day: d.day,
+        models: Object.fromEntries(Object.entries(d.models).map(([m, u]) => [m, { tokens: tokensOf(u), cost: costOf(u, countedPrice(prices[m])) }])),
+      })),
+    });
   });
 
   // Average tokens per day across projects, by kind (the price simulator in Settings).

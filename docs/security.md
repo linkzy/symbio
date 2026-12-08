@@ -287,6 +287,15 @@ CI run with them off.
 - Agents can't change where notifications go: `notifications.json` is one of Symbio's own files
   (*What agents can't do*).
 
+### Subscription allowances
+
+- With an OpenCode Go key set (Settings → Usage and costs), Symbio asks
+  `https://opencode.ai/inference/go/v1/usage` every two minutes how much of the plan's limits is
+  used (`allowance.ts`). It sends the key and nothing else; only the meters' status, percent and
+  reset time are kept (`~/.symbio/allowances.json`, a week of readings).
+- The key is kept in the vault like connections' secrets: the API says only whether it's set, and it
+  never reaches the browser or agents. Without a key, nothing is asked.
+
 ## Things to know
 
 - Agents work with your user's permissions. Run Symbio as a normal user, never as administrator or

@@ -8,6 +8,7 @@ import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { exec } from "node:child_process";
 import { createApi } from "./api.js";
+import { Allowances } from "./allowance.js";
 import { Connections } from "./connections.js";
 import { RemoteOps } from "./remote.js";
 import { handleMcp } from "./mcp.js";
@@ -110,6 +111,9 @@ async function main() {
   );
   await machine.load();
   team.attachMachine(machine);
+  // Subscription allowances (allowance.ts): read with the keys in the vault, only once one is set.
+  team.allowances = new Allowances(globalDir, connections.vault);
+  team.allowances.start();
 const installer = new RuntimeInstaller();
   team.remote = new RemoteOps(connections, {
     log: (project, m) => team.log(project, m),

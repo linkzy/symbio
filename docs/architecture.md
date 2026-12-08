@@ -109,6 +109,8 @@ Browser UI (React)  ⇄  Symbio server (Node, Hono)  ⇄  opencode serve (OpenCo
 | `team/usage.ts`, `team/processes.ts`, `team/loop-guard.ts` | Token usage per agent; agents' background processes; the message limit between two agents |
 | `team/start-offer.ts` | How work starts in a light project: core's offer (`offer_start`), the human's pick, and going ahead when nobody picks in a project that lets core decide |
 | `schedule.ts`, `team/schedules.ts` | Scheduled jobs: their schedules (next run, in words, checked), kept in `.symbio/schedules.json`; running them when due (core woken with the job), skipping and reporting |
+| `allowance.ts` | Subscription allowances read live (OpenCode Go's usage endpoint, with a key from the vault), kept a week, and each meter's pace and forecast |
+| `usage-ledger.ts` | Every project's use per local day and model (`~/.symbio/usage-daily.json`, 60 days), from the running totals once a minute |
 | `peak.ts` | Peak hours per provider (`~/.symbio/peak-hours.json`, `PeakBook`), known schedules (`PEAK_PRESETS`), whether a time is in them |
 | `team/peak.ts` | Per project, the avoided models in their peak hours now (`Project.peakNow`), checked every minute; tells the human and moves agents (`Team.enforceModels`) |
 | `team/budget.ts` | Spending limits per project: warnings near a limit, the team paused at it, a daily pause ended by a new day, a raised limit resuming the team |

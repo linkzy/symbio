@@ -556,6 +556,34 @@ export interface Job {
   createdAt: number;
 }
 
+/** A subscription's limit, read live (Settings → Usage and costs), with its pace and where it leads. */
+export interface AllowanceMeter {
+  name: "rolling" | "weekly" | "monthly";
+  status: string;
+  percent: number;
+  resetsAt: string;
+  /** Percent per hour lately (null: not enough readings yet). */
+  perHour: number | null;
+  /** At this pace, when it's full (only if before it resets). */
+  fullAt: number | null;
+  /** At this pace, where it ends when it resets. */
+  endPercent: number | null;
+}
+export interface AllowancePlan {
+  plan: string;
+  name: string;
+  hasKey: boolean;
+  error: string | null;
+  checkedAt: number | null;
+  readAt: number | null;
+  meters: AllowanceMeter[];
+}
+export interface DailyUsage {
+  /** The first day with a record (nothing before it was counted). */
+  since: string | null;
+  days: { day: string; models: Record<string, { tokens: number; cost: number | null }> }[];
+}
+
 /** A provider's peak hours (Settings → Model prices → Peak hours). Days: 0 = Sunday. */
 export interface PeakWindow {
   days: number[];
@@ -1004,6 +1032,10 @@ export const api = {
   projectUsage: (projectId: string) => call<ProjectUsage>("GET", `/projects/${projectId}/usage`),
   prices: () => call<Record<string, PriceInfo>>("GET", "/prices"),
   peakHours: () => call<PeakHoursView>("GET", "/peak-hours"),
+  allowances: () => call<AllowancePlan[]>("GET", "/allowances"),
+  setAllowanceKey: (plan: string, key: string | null) => call<AllowancePlan[]>("PUT", `/allowances/${plan}`, { key }),
+  refreshAllowance: (plan: string) => call<AllowancePlan[]>("POST", `/allowances/${plan}/refresh`),
+  usageDaily: (days: number) => call<DailyUsage>("GET", `/usage/daily?days=${days}`),
   setPeakHours: (provider: string, hours: PeakHours | null) => call<{ ok: true }>("PUT", "/peak-hours", { provider, hours }),
   usageAverage: () =>
     call<{

@@ -134,6 +134,10 @@
   every Monday"): Symbio wakes core at the set time with the job, and you see each run and its
   result in the Plan tab, with Run now, pause and remove. In a project that asks, you approve a job
   first.
+- **Subscription allowances and daily usage.** Settings → Usage and costs reads OpenCode Go's limits
+  live (5-hour, weekly, monthly) with your key, shows the pace lately and whether a limit will be
+  reached before it resets; and every project's use per day, by provider or model, in estimated cost
+  and tokens (recorded from this version on).
 - **Peak hours.** Set a provider's peak hours once (Settings → Model prices; DeepSeek's published
   hours are a preset), then mark with the clock which of a project's models to avoid then. During
   them, agents move to another model at the end of their turn (pinned ones wait), and go back when

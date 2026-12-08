@@ -67,6 +67,16 @@ Event types Symbio reacts to include `session.execution.started` / `.succeeded` 
 and idle), `session.text.*`, `session.reasoning.*`, `session.tool.*` (live output), retry events,
 `session.usage.updated` (tokens and cost), `permission.asked` and form events.
 
+## OpenCode Go's usage endpoint
+
+Not OpenCode's server, but OpenCode Go's (the subscription): `GET https://opencode.ai/inference/go/v1/usage`
+with `Authorization: Bearer <Go key>` (the subscriber's personal API key, or a service account's) answers
+`{ usage: { rolling, weekly, monthly } }`, each `{ status: "ok" | "rate-limited", percent: 0–100, resetsAt }`.
+`rolling` is the 5-hour window (20% of the month; before it starts, it resets five hours from now), `weekly`
+is 50% of the month and resets Monday 00:00 UTC, `monthly` resets with the paid period. 401 for a bad key,
+403 (`EntitlementError`) for a key without Go. From Go's documentation (2026-12-07); `allowance.ts` reads it,
+and the end-to-end test uses a stand-in. Not yet checked against the real endpoint with a key.
+
 ## Reasoning effort (variants)
 
 Verified on 2.1.4 (the free models of a fresh install; contract test):

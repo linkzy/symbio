@@ -10,6 +10,8 @@ import { AppearanceSection } from "./Appearance";
 import { RuntimesSection, useRuntimes } from "./Runtimes";
 import { CostsSection, PricesSection } from "./Usage";
 import { PeakHoursSection } from "./PeakHours";
+import { AllowancesSection } from "./Allowances";
+import { DailyUsageSection } from "./DailyUsage";
 import { RemoteSection } from "./Remote";
 import { RunningSection } from "./Running";
 import { UpdatesSection } from "./Updates";
@@ -208,6 +210,8 @@ export function Settings() {
       {group === "usage" && (
         <>
           <CostsSection />
+          <AllowancesSection />
+          <DailyUsageSection />
           <PricesSection />
           <PeakHoursSection />
         </>
