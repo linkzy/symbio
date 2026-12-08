@@ -5,6 +5,8 @@ versions follow [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+## [0.47.0]
+
 - **Subscription allowances, read live** (Settings → Usage and costs): with your OpenCode Go key, its 5-hour, weekly
   and monthly limits as they are now, the pace lately, and whether a limit will be reached before it resets. The key
   is kept encrypted on the computer and never shown again or given to agents.
@@ -13,6 +15,7 @@ versions follow [Semantic Versioning](https://semver.org/).
 - **Budget rows say why a model isn't used**: no price yet, no limit, or its limit reached; and "Not saved yet" while
   a change is pending. Before, every case read "limit reached", even a model you had just given a limit. A model just
   added through a newly connected provider gets its price read again sooner, instead of after up to ten minutes.
+- **Dependencies updated**: the Claude Agent SDK 0.3.334 and Codex 0.173.0 (checked with real sessions), Hono, Vite, Playwright and others.
 
 ## [0.46.0]
 
