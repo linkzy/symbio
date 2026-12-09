@@ -1,13 +1,16 @@
 import { useCallback, useEffect, useState } from "react";
-import { ChevronDown, ChevronRight, Download, ExternalLink, File, FileAudio, FileImage, FileText, FileVideo, Folder, FolderOpen, FolderTree, RefreshCw } from "lucide-react";
+import { ChevronDown, ChevronRight, Download, ExternalLink, File, FileAudio, FileImage, FilePlus, FileText, FileVideo, Folder, FolderOpen, FolderPlus, FolderTree, KeyRound, RefreshCw, Trash2 } from "lucide-react";
 import { api, openProjectFile, projectFileBlob, type DirEntry, type Project } from "./api";
 import { FileViewer, formatSize } from "./files";
+import { SecretsForm } from "./Secrets";
 import { EmptyState } from "./ui";
 import { useI18n } from "./i18n";
 
 // The Explorer tab: the project's folders and files (or a helper's copy, where its branch's work is
-// before it's merged), read-only. Folders load when opened; what the server hides (git's internals,
-// Symbio's own files, secrets) never shows. Text opens beside the tree, other files open or download.
+// before it's merged). Folders load when opened; what the server hides (git's internals, Symbio's own
+// files, secrets) never shows, except .env files, listed so their values can be set (never read).
+// Text opens beside the tree to read or edit, other files open or download; new files and folders
+// go in the folder last opened, and a file or empty folder can be deleted.
 
 type Listing = { entries: DirEntry[]; truncated: boolean } | { error: string } | "loading";
 
@@ -28,7 +31,14 @@ export function Explorer({ project }: { project: Project }) {
   return (
     <div className="docs explorer">
       <nav className="docs-list explorer-tree" aria-label={t("docs.explorer.aria")}>
-        <ExplorerTree project={project} agentId={agentId} onAgent={(id) => (setAgentId(id), setPicked(null))} picked={picked} onPick={setPicked} />
+        <ExplorerTree
+          project={project}
+          agentId={agentId}
+          onAgent={(id) => (setAgentId(id), setPicked(null))}
+          picked={picked}
+          onPick={setPicked}
+          onDeleted={(p) => picked?.path === p && setPicked(null)}
+        />
       </nav>
       <section className="docs-view explorer-view">
         <ExplorerPreview projectId={project.id} picked={picked} />
@@ -44,18 +54,26 @@ export function ExplorerTree({
   onAgent,
   picked,
   onPick,
+  onDeleted,
 }: {
   project: Project;
   agentId: string | null;
   onAgent: (id: string | null) => void;
   picked: ExplorerPick | null;
   onPick: (p: ExplorerPick) => void;
+  /** A file or folder the human deleted (to close what showed it). */
+  onDeleted?: (path: string) => void;
 }) {
   const { t } = useI18n();
   // Whose folder: the project's (null) or a helper's own copy.
   const copies = project.agents.filter((a) => a.branch && a.role !== "coordinator");
   const [listings, setListings] = useState<Record<string, Listing>>({});
   const [open, setOpen] = useState<Set<string>>(new Set([""]));
+  // Where a new file or folder goes: the folder last opened, or the picked file's.
+  const [current, setCurrent] = useState("");
+  const [creating, setCreating] = useState<"file" | "folder" | null>(null);
+  const [newName, setNewName] = useState("");
+  const [changeError, setChangeError] = useState<string | null>(null);
 
   const load = useCallback(
     (dir: string) => {
@@ -71,10 +89,66 @@ export function ExplorerTree({
   useEffect(() => {
     setListings({});
     setOpen(new Set([""]));
+    setCurrent("");
     load("");
   }, [load]);
 
+  const parentOf = (p: string) => (p.includes("/") ? p.slice(0, p.lastIndexOf("/")) : "");
+  async function create() {
+    const name = newName.trim();
+    if (!name || !creating) return;
+    setChangeError(null);
+    try {
+      const made = await api.createFile(project.id, current, name, creating === "folder", agentId);
+      setCreating(null);
+      setNewName("");
+      setOpen((o) => new Set([...o, current, ...(creating === "folder" ? [made.rel] : [])]));
+      const listing = await api.fileTree(project.id, current, agentId);
+      setListings((l) => ({ ...l, [current]: { entries: listing.entries, truncated: listing.truncated } }));
+      // A new file opens, ready to write (a .env one in its secrets form).
+      const entry = listing.entries.find((e) => (current ? `${current}/${e.name}` : e.name) === made.rel);
+      if (creating === "folder") setCurrent(made.rel);
+      else if (entry) onPick({ path: made.rel, entry, agentId });
+    } catch (e) {
+      setChangeError((e as Error).message);
+    }
+  }
+  async function remove(p: string, dir: boolean) {
+    if (!confirm(t(dir ? "files.deleteFolderConfirm" : "files.deleteConfirm", { name: p }))) return;
+    setChangeError(null);
+    try {
+      await api.deleteFile(project.id, p, agentId);
+      load(parentOf(p));
+      if (current === p || current.startsWith(`${p}/`)) setCurrent(parentOf(p));
+      onDeleted?.(p);
+    } catch (e) {
+      setChangeError((e as Error).message);
+    }
+  }
+  const deleteButton = (p: string, dir: boolean) => (
+    <span
+      role="button"
+      tabIndex={0}
+      className="explorer-delete"
+      title={t(dir ? "files.deleteFolder" : "files.delete")}
+      aria-label={t(dir ? "files.deleteFolder" : "files.delete")}
+      onClick={(e) => {
+        e.stopPropagation();
+        void remove(p, dir);
+      }}
+      onKeyDown={(e) => {
+        if (e.key === "Enter") {
+          e.stopPropagation();
+          void remove(p, dir);
+        }
+      }}
+    >
+      <Trash2 size={12} />
+    </span>
+  );
+
   const toggle = (dir: string) => {
+    setCurrent(open.has(dir) ? parentOf(dir) : dir);
     const next = new Set(open);
     if (next.has(dir)) next.delete(dir);
     else {
@@ -103,23 +177,25 @@ export function ExplorerTree({
                   {isOpen ? <ChevronDown size={13} /> : <ChevronRight size={13} />}
                   {isOpen ? <FolderOpen size={14} /> : <Folder size={14} />}
                   <span className="grow">{e.name}</span>
+                  {deleteButton(p, true)}
                 </button>
                 {isOpen && renderDir(p, depth + 1)}
               </div>
             );
           }
-          const Icon = ICONS[e.kind ?? "other"];
+          const Icon = e.secret ? KeyRound : ICONS[e.kind ?? "other"];
           return (
             <button
               key={p}
               className={`explorer-item file ${picked?.path === p && picked.agentId === agentId ? "active" : ""}`}
               style={pad}
-              onClick={() => onPick({ path: p, entry: e, agentId })}
-              title={`${p} · ${formatSize(e.size)}`}
+              onClick={() => (setCurrent(dir), onPick({ path: p, entry: e, agentId }))}
+              title={e.secret ? `${p} · ${t("files.secrets.listed")}` : `${p} · ${formatSize(e.size)}`}
             >
               <span className="explorer-spacer" />
               <Icon size={14} />
               <span className="grow">{e.name}</span>
+              {deleteButton(p, false)}
             </button>
           );
         })}
@@ -143,10 +219,44 @@ export function ExplorerTree({
         ) : (
           <span className="explorer-title grow">{t("docs.explorer.projectFolder")}</span>
         )}
+        <button className="btn ghost icon xs" onClick={() => (setCreating("file"), setNewName(""))} title={t("files.newFile")} aria-label={t("files.newFile")}>
+          <FilePlus size={13} />
+        </button>
+        <button className="btn ghost icon xs" onClick={() => (setCreating("folder"), setNewName(""))} title={t("files.newFolder")} aria-label={t("files.newFolder")}>
+          <FolderPlus size={13} />
+        </button>
         <button className="btn ghost icon xs" onClick={refresh} title={t("common.refresh")} aria-label={t("common.refresh")}>
           <RefreshCw size={13} />
         </button>
       </div>
+      {creating && (
+        <form
+          className="explorer-new"
+          onSubmit={(e) => {
+            e.preventDefault();
+            void create();
+          }}
+        >
+          <span className="small subtle">{t(creating === "folder" ? "files.newFolderIn" : "files.newFileIn", { dir: current || t("files.top") })}</span>
+          <input
+            autoFocus
+            value={newName}
+            onChange={(e) => setNewName(e.target.value)}
+            onKeyDown={(e) => e.key === "Escape" && setCreating(null)}
+            placeholder={t(creating === "folder" ? "files.folderName" : "files.fileName")}
+            aria-label={t(creating === "folder" ? "files.folderName" : "files.fileName")}
+          />
+          <div className="row" style={{ gap: 6, justifyContent: "flex-end" }}>
+            <button type="button" className="btn ghost xs" onClick={() => setCreating(null)}>
+              {t("common.cancel")}
+            </button>
+            <button type="submit" className="btn primary xs" disabled={!newName.trim()}>
+              {t("files.create")}
+            </button>
+          </div>
+        </form>
+      )}
+      {changeError && <div className="explorer-note explorer-error">{changeError}</div>}
       {renderDir("", 0)}
     </>
   );
@@ -170,8 +280,16 @@ function Preview({ projectId, agentId, path, entry }: { projectId: string; agent
   const [src, setSrc] = useState<string | null>(null);
   const kind = entry.kind ?? "other";
   useEffect(() => {
+    if (entry.secret) return;
     if (kind === "image") projectFileBlob(projectId, path, agentId).then(setSrc, () => setSrc(null));
   }, [projectId, path, agentId, kind]);
+  if (entry.secret) {
+    return (
+      <div className="docs-body explorer-body">
+        <SecretsForm projectId={projectId} rel={path} agentId={agentId} />
+      </div>
+    );
+  }
   if (kind === "markdown" || kind === "text") {
     return (
       <div className="docs-body explorer-body">

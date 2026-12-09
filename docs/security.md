@@ -26,7 +26,17 @@ working around the human's control, and web pages in your browser reaching the l
   `.pem`/`.pfx`/`.p12`, `.npmrc`, `.netrc`). Files are fetched with the UI key and shown from memory;
   the key never goes in a file URL. Only images, video, audio, PDFs and plain text are shown in the
   browser; anything else downloads. The Explorer lists folders under the same rules: hidden files and
-  folders aren't listed and can't be opened, and it's read-only (no writing, renaming or deleting).
+  folders aren't listed and can't be opened.
+- **The human's changes to files** (#89, `files.ts`: `saveText`, `createEntry`, `deleteEntry`,
+  `setSecrets`): the Explorer can edit and save text files, create files and folders, and delete a
+  file or an empty folder, in the project folder or a helper's copy, under the same rules (real paths,
+  never `.git/` or `.symbio/`). A save made after the file changed on disk is refused unless the human
+  chooses to overwrite. Each change is logged in Messages, and a helper whose copy changed is told.
+- **`.env` files are write-only from the browser:** listed (so their values can be set), never read.
+  The form sends names and new values; the server merges them into the file (other lines kept) and
+  answers with the names only, so a value typed once never comes back to the browser. core (and the
+  helper whose copy it is) get a note with the names, never the values. Other secret-looking files
+  (keys, `.pem`…) stay hidden.
 - **Imported color themes** (`web/src/vscodeTheme.ts`) stay in the browser and only plain hex colors
   from them reach the page's style; anything else in the file is ignored.
 - Debug routes that pass OpenCode responses through (`/api/debug/opencode/*`, raw model data) are

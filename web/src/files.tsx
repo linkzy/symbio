@@ -1,5 +1,5 @@
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
-import { Download, ExternalLink, FileAudio, FileImage, FileQuestion, FileText, FileVideo } from "lucide-react";
+import { Download, ExternalLink, FileAudio, FileImage, FileQuestion, FileText, FileVideo, Pencil } from "lucide-react";
 import Markdown, { type Components } from "react-markdown";
 import remarkGfm from "remark-gfm";
 import { api, openProjectFile, projectFileBlob, type ProjectFile } from "./api";
@@ -224,17 +224,37 @@ export function FileCard({ projectId, agentId, path, caption }: { projectId: str
 /** A text file on its own page: Markdown formatted, code with line numbers, scrolled to the line. */
 export function FileViewer({ projectId, rel, agentId, line, embedded }: { projectId: string; rel: string; agentId?: string | null; line?: number; embedded?: boolean }) {
   const { t } = useI18n();
-  const [data, setData] = useState<{ content: string; where: string; kind: string } | null>(null);
+  const [data, setData] = useState<{ content: string; where: string; kind: string; modified?: number } | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [source, setSource] = useState(false);
+  // Editing: the text being changed, and a save refused because the file changed on disk meanwhile.
+  const [draft, setDraft] = useState<string | null>(null);
+  const [saving, setSaving] = useState(false);
+  const [saveError, setSaveError] = useState<{ message: string; conflict: boolean } | null>(null);
+  const load = () => api.fileText(projectId, rel, agentId).then(setData, (e) => setError((e as Error).message));
+  const save = async (force = false) => {
+    if (draft === null || !data) return;
+    setSaving(true);
+    setSaveError(null);
+    try {
+      const r = await api.saveFileText(projectId, rel, agentId, draft, force ? undefined : data.modified);
+      setData({ ...data, content: draft, modified: r.modified });
+      setDraft(null);
+    } catch (e) {
+      const message = (e as Error).message;
+      setSaveError({ message, conflict: /changed on disk/.test(message) });
+    } finally {
+      setSaving(false);
+    }
+  };
   const body = useRef<HTMLDivElement>(null);
   // The block that holds the line: the last one starting at or before it (found after the first
   // render, then marked by the render itself, so re-renders keep it).
   const [mark, setMark] = useState<number | null>(null);
   useEffect(() => {
     if (!embedded) document.title = `${rel.split("/").pop()} · Symbio`;
-    api.fileText(projectId, rel, agentId).then(setData, (e) => setError((e as Error).message));
-  }, [projectId, rel, agentId, embedded]);
+    void load();
+  }, [projectId, rel, agentId, embedded]); // eslint-disable-line react-hooks/exhaustive-deps
   useLayoutEffect(() => {
     if (!data || !line || !body.current) return;
     const starts = [...body.current.querySelectorAll<HTMLElement>("[data-line]")].map((b) => Number(b.dataset.line));
@@ -275,7 +295,23 @@ export function FileViewer({ projectId, rel, agentId, line, embedded }: { projec
         {data && data.where !== "project" &&         <span className="tag">{t("docs.files.inCopy", { name: data.where })}</span>}
                 {line && <span className="small subtle">{t("docs.files.line", { n: line })}</span>}
         <span className="grow" />
-        {data?.kind === "markdown" && (
+        {data && draft === null && (
+          <button className="btn ghost sm" onClick={() => (setDraft(data.content), setSaveError(null))}>
+            <Pencil size={13} />
+            {t("files.edit")}
+          </button>
+        )}
+        {draft !== null && (
+          <>
+            <button className="btn ghost sm" disabled={saving} onClick={() => (setDraft(null), setSaveError(null))}>
+              {t("common.cancel")}
+            </button>
+            <button className="btn primary sm" disabled={saving || draft === data?.content} onClick={() => void save()}>
+              {saving ? t("common.saving") : t("common.save")}
+            </button>
+          </>
+        )}
+        {data?.kind === "markdown" && draft === null && (
           <button className="btn ghost sm" onClick={() => setSource((s) => !s)}>
             {source ? t("docs.files.formatted") : t("docs.files.source")}
           </button>
@@ -287,15 +323,45 @@ export function FileViewer({ projectId, rel, agentId, line, embedded }: { projec
       </div>
       <div ref={body} className="file-view-body">
         {error && <div className="error">{error}</div>}
+        {saveError && (
+          <div className="error row" style={{ gap: 8 }}>
+            <span className="grow">{saveError.conflict ? t("files.conflict") : saveError.message}</span>
+            {saveError.conflict && (
+              <>
+                <button className="btn ghost sm" onClick={() => (setDraft(null), setSaveError(null), void load())}>
+                  {t("files.reload")}
+                </button>
+                <button className="btn sm" onClick={() => void save(true)}>
+                  {t("files.overwrite")}
+                </button>
+              </>
+            )}
+          </div>
+        )}
+        {draft !== null && (
+          <textarea
+            className="file-edit"
+            value={draft}
+            spellCheck={false}
+            aria-label={t("files.editing", { file: rel })}
+            onChange={(e) => setDraft(e.target.value)}
+            onKeyDown={(e) => {
+              if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === "s") {
+                e.preventDefault();
+                void save();
+              }
+            }}
+          />
+        )}
         {!data && !error && <div className="subtle">{t("common.loading")}</div>}
-        {data && markdown && (
+        {data && draft === null && markdown && (
           <div className="md">
             <Markdown remarkPlugins={[remarkGfm]} components={components}>
               {data.content}
             </Markdown>
           </div>
         )}
-        {data && !markdown && (
+        {data && draft === null && !markdown && (
           <pre className="file-view-code">
             {data.content.split("\n").map((l, i) => (
               <div key={i} data-line={i + 1} className={`code-line${i + 1 === mark ? " file-view-target" : ""}`}>

@@ -5,7 +5,8 @@ import { mkdirSync, mkdtempSync, writeFileSync } from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { test } from "node:test";
-import { addShared, fileResponse, kindOf, listDir, listShared, refused, resolveFile } from "../src/server/files.js";
+import { readFileSync, statSync } from "node:fs";
+import { addShared, createEntry, deleteEntry, FileConflict, fileResponse, kindOf, listDir, listShared, refused, resolveFile, saveText, secretNames, setSecrets } from "../src/server/files.js";
 
 function setup() {
   const root = mkdtempSync(path.join(os.tmpdir(), "sym-files-"));
@@ -87,7 +88,9 @@ test("the Explorer lists one folder at a time, folders first, without git's inte
 
   const top = await listDir(project, "", core);
   assert.equal(top.where, "project");
-  assert.deepEqual(top.entries.map((e) => e.name), [".symbio", "docs", "notes9.txt", "notes10.txt", "video.mp4"]);
+  // .env is listed (its values are set with the secrets form), never read; the key file stays hidden.
+  assert.deepEqual(top.entries.map((e) => e.name), [".symbio", "docs", ".env", "notes9.txt", "notes10.txt", "video.mp4"]);
+  assert.deepEqual(top.entries.find((e) => e.name === ".env"), { name: ".env", dir: false, secret: true });
   assert.deepEqual(top.entries.find((e) => e.name === "video.mp4"), { name: "video.mp4", dir: false, kind: "video", size: 1000 });
   assert.deepEqual((await listDir(project, ".symbio", core)).entries.map((e) => e.name), ["attachments"]);
   assert.deepEqual((await listDir(project, "docs\\regras/", core)).entries.map((e) => e.name), ["checagem-ia.md"]);
@@ -101,4 +104,54 @@ test("the Explorer lists one folder at a time, folders first, without git's inte
   await assert.rejects(listDir(project, "../", core), /inside the folder/);
   await assert.rejects(listDir(project, path.join(projectDir, "docs"), core), /inside the folder/);
   await assert.rejects(listDir(project, "missing", core), /not found/);
+});
+
+test("the human edits a text file, unless it changed on disk since they opened it", async () => {
+  const { project, core, helper, projectDir, helperDir } = setup();
+  const file = path.join(projectDir, "docs", "regras", "checagem-ia.md");
+  const opened = statSync(file).mtimeMs;
+  const saved = await saveText(project, "docs/regras/checagem-ia.md", core, "# edited\n", opened);
+  assert.equal(readFileSync(file, "utf8"), "# edited\n");
+  await assert.rejects(saveText(project, "docs/regras/checagem-ia.md", core, "# stale\n", opened - 5000), (e: Error) => e instanceof FileConflict);
+  await saveText(project, "docs/regras/checagem-ia.md", core, "# again\n", saved.modified);
+  // In a helper's copy, the helper's file.
+  await saveText(project, "docs/regras/novo.md", helper, "# helper\n");
+  assert.equal(readFileSync(path.join(helperDir, "docs", "regras", "novo.md"), "utf8"), "# helper\n");
+  await assert.rejects(saveText(project, "video.mp4", core, "x"), /only text files/);
+  await assert.rejects(saveText(project, ".env", core, "X=1"), /secrets form/);
+  await assert.rejects(saveText(project, "../outside.md", core, "x"), /inside the folder/);
+  await assert.rejects(saveText(project, path.join(projectDir, "docs", "x.md"), core, "x"), /inside the folder/);
+});
+
+test("new files and folders, and deleting a file or an empty folder; never git's or Symbio's own", async () => {
+  const { project, core, projectDir } = setup();
+  mkdirSync(path.join(projectDir, ".git"));
+  await createEntry(project, "docs", "plan.md", false, core);
+  assert.equal(readFileSync(path.join(projectDir, "docs", "plan.md"), "utf8"), "");
+  await assert.rejects(createEntry(project, "docs", "plan.md", false, core), /already exists/);
+  await assert.rejects(createEntry(project, "docs", "a/b.md", false, core), /without \//);
+  await createEntry(project, "", "drafts", true, core);
+  await assert.rejects(createEntry(project, ".git", "hooks2", true, core), /git's internal/);
+  await assert.rejects(createEntry(project, ".symbio", "x.json", false, core), /Symbio's own/);
+  await deleteEntry(project, "docs/plan.md", core);
+  await deleteEntry(project, "drafts", core);
+  await assert.rejects(deleteEntry(project, "docs", core), /Only empty folders/);
+  await assert.rejects(deleteEntry(project, "docs/missing.md", core), /not found/);
+});
+
+test(".env values are set without being read back: names only, other lines kept, removing with null", async () => {
+  const { project, core, projectDir } = setup();
+  writeFileSync(path.join(projectDir, ".env"), "# keys\nexport API_KEY=old\nOTHER=1\n");
+  assert.deepEqual((await secretNames(project, ".env", core)).names, ["API_KEY", "OTHER"]);
+  const r = await setSecrets(project, ".env", core, { API_KEY: "new value #1", TOKEN: "abc123", OTHER: "", GONE: null });
+  assert.deepEqual([r.changed, r.removed, r.names], [["API_KEY", "TOKEN"], [], ["API_KEY", "OTHER", "TOKEN"]]);
+  assert.equal(readFileSync(path.join(projectDir, ".env"), "utf8"), '# keys\nexport API_KEY="new value #1"\nOTHER=1\nTOKEN=abc123\n');
+  await setSecrets(project, ".env", core, { OTHER: null });
+  assert.deepEqual((await secretNames(project, ".env", core)).names, ["API_KEY", "TOKEN"]);
+  // A new .env in a folder, and only dotenv files take values.
+  await setSecrets(project, "docs/.env.local", core, { A: "1" });
+  assert.equal(readFileSync(path.join(projectDir, "docs", ".env.local"), "utf8"), "A=1\n");
+  await assert.rejects(setSecrets(project, "id_rsa", core, { A: "1" }), /only .env files/);
+  await assert.rejects(setSecrets(project, ".env", core, { "1BAD": "x" }), /isn't a name/);
+  await assert.rejects(setSecrets(project, ".symbio/.env", core, { A: "1" }), /Symbio's own/);
 });

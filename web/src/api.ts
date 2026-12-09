@@ -728,6 +728,8 @@ export interface DirEntry {
   dir: boolean;
   kind?: NonNullable<ProjectFile["kind"]>;
   size?: number;
+  /** A .env file: listed, never read; its values are set with the secrets form. */
+  secret?: boolean;
 }
 
 export interface SharedFile {
@@ -1116,7 +1118,19 @@ export const api = {
   resolveFiles: (projectId: string, paths: string[], agentId?: string | null) =>
     call<ProjectFile[]>("POST", `/projects/${projectId}/files/resolve`, { paths, agentId: agentId ?? undefined }),
   fileText: (projectId: string, rel: string, agentId?: string | null) =>
-    call<{ rel: string; where: string; agentId: string | null; kind: string; size: number; content: string }>("GET", `/projects/${projectId}/files/text?${fileQuery(rel, agentId)}`),
+    call<{ rel: string; where: string; agentId: string | null; kind: string; size: number; content: string; modified: number }>("GET", `/projects/${projectId}/files/text?${fileQuery(rel, agentId)}`),
+  /** Saves an edited text file; with `modified` (when it was opened), a 409 says it changed on disk since. */
+  saveFileText: (projectId: string, rel: string, agentId: string | null | undefined, content: string, modified?: number) =>
+    call<{ rel: string; modified: number }>("PUT", `/projects/${projectId}/files/text`, { path: rel, agent: agentId ?? undefined, content, modified }),
+  createFile: (projectId: string, dir: string, name: string, folder: boolean, agentId?: string | null) =>
+    call<{ rel: string }>("POST", `/projects/${projectId}/files`, { dir, name, folder, agent: agentId ?? undefined }),
+  deleteFile: (projectId: string, rel: string, agentId?: string | null) => call<{ rel: string }>("DELETE", `/projects/${projectId}/files?${fileQuery(rel, agentId)}`),
+  /** A .env file's names (never its values). */
+  secretNames: (projectId: string, rel: string, agentId?: string | null) =>
+    call<{ rel: string; where: string; exists: boolean; names: string[] }>("GET", `/projects/${projectId}/files/secrets?${fileQuery(rel, agentId)}`),
+  /** Sets values (null removes a name); only the names come back. */
+  setSecrets: (projectId: string, rel: string, agentId: string | null | undefined, values: Record<string, string | null>) =>
+    call<{ rel: string; where: string; exists: boolean; names: string[] }>("PUT", `/projects/${projectId}/files/secrets`, { path: rel, agent: agentId ?? undefined, values }),
   fileTree: (projectId: string, dir: string, agentId?: string | null) =>
     call<{ path: string; where: string; entries: DirEntry[]; truncated: boolean }>("GET", `/projects/${projectId}/files/tree?${fileQuery(dir, agentId)}`),
   sharedFiles: (projectId: string) => call<SharedFile[]>("GET", `/projects/${projectId}/shared-files`),

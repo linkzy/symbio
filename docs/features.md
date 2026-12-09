@@ -134,6 +134,10 @@
   every Monday"): Symbio wakes core at the set time with the job, and you see each run and its
   result in the Plan tab, with Run now, pause and remove. In a project that asks, you approve a job
   first.
+- **Change files from the browser.** In the Explorer, edit and save a text file (Symbio warns if an
+  agent changed it meanwhile), create files and folders, delete a file or an empty folder, and fill
+  in a `.env` when an agent needs a key: the values are written to the file and never shown again,
+  even remotely from a phone.
 - **Subscription allowances and daily usage.** Settings → Usage and costs reads OpenCode Go's limits
   live (5-hour, weekly, monthly) with your key, shows the pace lately and whether a limit will be
   reached before it resets; and every project's use per day, by provider or model, in estimated cost

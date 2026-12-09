@@ -26,7 +26,7 @@ import { normalizeChecks } from "./checks.js";
 import { computerSkills, createSkill, DEFAULT_CORE_SKILLS, importSkill, listSkills, removeSkill, SKILL_CATEGORIES, skillText } from "./skills.js";
 import { readRegister } from "./rules.js";
 import { addAttachment, attachmentNote, getAttachments, listAttachments, markSent, removeAttachment } from "./attachments.js";
-import { fileResponse, listDir, listShared, resolveFile, type ResolvedFile } from "./files.js";
+import { createEntry, deleteEntry, FileConflict, fileResponse, listDir, listShared, resolveFile, saveText, secretNames, setSecrets, type ResolvedFile } from "./files.js";
 import type { Team } from "./team.js";
 import type { Connections } from "./connections.js";
 import { describeSchedule } from "./schedule.js";
@@ -1727,7 +1727,76 @@ export function createApi(store: Store, runtime: OpencodeRuntime, team: Team, co
     const f = await fileFor(c);
     if (f.kind !== "markdown" && f.kind !== "text") throw new HttpError(400, "not a text file");
     if (f.size > 3 * 1024 * 1024) throw new HttpError(413, "too large to show; download it instead");
-    return c.json({ ...fileView(f), content: await fs.readFile(f.abs, "utf8") });
+    // When it was last changed, so a save can tell it changed on disk meanwhile.
+    return c.json({ ...fileView(f), content: await fs.readFile(f.abs, "utf8"), modified: (await fs.stat(f.abs)).mtimeMs });
+  });
+
+  // ---- the human's changes to files (#89): edit and save, new file or folder, delete, and .env values
+  // set without being read back. Each is logged, and a helper whose own copy changed is told.
+  const changeFailed = (err: unknown) => {
+    const message = (err as Error).message;
+    throw new HttpError(err instanceof FileConflict ? 409 : /not found/.test(message) ? 404 : 400, message);
+  };
+  const whereText = (where: string) => (where === "project" ? "the project folder" : `${where}'s copy`);
+  const tellChange = async (project: ReturnType<typeof withProject>, agentId: string | null, text: string, toAgent: string) => {
+    await team.log(project, { from: "symbio", to: "human", kind: "info", text });
+    const agent = agentId ? project.agents.find((a) => a.id === agentId) : null;
+    if (agent && agent.status !== "stopped") await team.system(project, agent, `Symbio: ${toAgent}`, false).catch(() => {});
+  };
+
+  api.put("/projects/:id/files/text", async (c) => {
+    const project = withProject(c.req.param("id"));
+    const body = await c.req.json<{ path?: string; agent?: string; content?: string; modified?: number }>();
+    if (typeof body.content !== "string") throw new HttpError(400, "content is required");
+    const saved = await saveText(project, body.path ?? "", agentOf(project, body.agent), body.content, typeof body.modified === "number" ? body.modified : undefined).catch(changeFailed);
+    await tellChange(project, saved!.agentId, `You edited ${saved!.rel} in ${whereText(saved!.where)}.`, `the human edited ${saved!.rel} in your folder; read it again before relying on what you remember of it.`);
+    return c.json(saved);
+  });
+
+  api.post("/projects/:id/files", async (c) => {
+    const project = withProject(c.req.param("id"));
+    const body = await c.req.json<{ dir?: string; name?: string; folder?: boolean; agent?: string }>();
+    const made = await createEntry(project, body.dir ?? "", body.name ?? "", !!body.folder, agentOf(project, body.agent)).catch(changeFailed);
+    const what = body.folder ? "folder" : "file";
+    await tellChange(project, made!.agentId, `You created the ${what} ${made!.rel} in ${whereText(made!.where)}.`, `the human created the ${what} ${made!.rel} in your folder.`);
+    return c.json(made, 201);
+  });
+
+  api.delete("/projects/:id/files", async (c) => {
+    const project = withProject(c.req.param("id"));
+    const gone = await deleteEntry(project, c.req.query("path") ?? "", agentOf(project, c.req.query("agent"))).catch(changeFailed);
+    const what = gone!.folder ? "folder" : "file";
+    await tellChange(project, gone!.agentId, `You deleted the ${what} ${gone!.rel} from ${whereText(gone!.where)}.`, `the human deleted the ${what} ${gone!.rel} from your folder.`);
+    return c.json(gone);
+  });
+
+  // A .env file's names, never its values.
+  api.get("/projects/:id/files/secrets", async (c) => {
+    const project = withProject(c.req.param("id"));
+    return c.json(await secretNames(project, c.req.query("path") ?? "", agentOf(project, c.req.query("agent"))).catch(changeFailed));
+  });
+
+  // Values for a .env file: set (or removed with null), and only the names come back. core (and the helper
+  // whose copy it is) hear which names, never the values.
+  api.put("/projects/:id/files/secrets", async (c) => {
+    const project = withProject(c.req.param("id"));
+    const body = await c.req.json<{ path?: string; agent?: string; values?: Record<string, unknown> }>();
+    const values: Record<string, string | null> = {};
+    for (const [k, v] of Object.entries(body.values ?? {})) values[k] = v === null ? null : String(v ?? "");
+    const r = await setSecrets(project, body.path ?? "", agentOf(project, body.agent), values).catch(changeFailed);
+    const set = r!.changed;
+    const said = [set.length ? `set ${set.join(", ")}` : "", r!.removed.length ? `removed ${r!.removed.join(", ")}` : ""].filter(Boolean).join(" and ");
+    if (said) {
+      const place = whereText(r!.where);
+      await team.log(project, { from: "symbio", to: "human", kind: "info", text: `You ${said} in ${r!.rel} (${place}).` });
+      const note =
+        `Symbio: the human ${said} in ${r!.rel} (${place}). Use them through the file (the programs that read it); ` +
+        "never print or copy the values into a chat, a document or a commit, and don't ask for them in a chat.";
+      const core = project.agents.find((a) => a.role === "coordinator");
+      const owner = r!.agentId ? project.agents.find((a) => a.id === r!.agentId) : null;
+      for (const agent of [core, owner]) if (agent && agent.status !== "stopped") await team.system(project, agent, note, false).catch(() => {});
+    }
+    return c.json({ rel: r!.rel, where: r!.where, exists: r!.exists, names: r!.names });
   });
 
   // Files agents shared with the human (share_file), newest first, with whether they're still there.

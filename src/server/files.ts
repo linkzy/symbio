@@ -120,6 +120,8 @@ export interface DirEntry {
   dir: boolean;
   kind?: FileKind;
   size?: number;
+  /** A .env file: listed, never read; its values are set with the secrets form. */
+  secret?: boolean;
 }
 
 const MAX_ENTRIES = 2000;
@@ -159,6 +161,11 @@ export async function listDir(project: Project, given: string, agent?: Agent | n
       dir = st.isDirectory();
       if (!dir) size = st.size;
     }
+    // A .env file shows as there, without its content: its values are set with the secrets form.
+    if (!dir && isDotenv(d.name)) {
+      entries.push({ name: d.name, dir, secret: true });
+      continue;
+    }
     if (dir ? hiddenFolder(childRel) : refused(childRel)) continue;
     entries.push(dir ? { name: d.name, dir } : { name: d.name, dir, kind: kindOf(d.name).kind, size });
   }
@@ -188,6 +195,134 @@ export function fileResponse(file: ResolvedFile, opts: { download?: boolean; ran
   }
   const stream = Readable.toWeb(createReadStream(file.abs)) as ReadableStream;
   return new Response(stream, { headers: { ...headers, "content-length": String(file.size) } });
+}
+
+// ---------------------------------------------------------------- the human's changes (#89)
+
+/** A dotenv file (".env", ".env.local"…): the one kind of secret file the human can set values in. */
+export const isDotenv = (name: string) => /^\.env(\..+)?$/i.test(name);
+
+export class FileConflict extends Error {}
+
+/** The folder the human's changes go to: the project's, or a helper's own copy. */
+function writeRoot(project: Project, agent?: Agent | null) {
+  return agent?.branch ? { dir: agent.directory, where: agent.name, agentId: agent.id } : { dir: project.directory, where: "project", agentId: null as string | null };
+}
+
+/**
+ * A path inside that folder for a change: never outside it (links included), never git's internals or
+ * Symbio's own files; secret files only through the secrets form (`secret`), and only dotenv ones.
+ */
+function writePath(project: Project, given: string, agent: Agent | null | undefined, opts: { secret?: boolean } = {}) {
+  const root = writeRoot(project, agent);
+  const cleaned = given.trim().replace(/\\/g, "/").replace(/^\/+|\/+$/g, "");
+  const parts = cleaned.split("/");
+  if (!cleaned || path.isAbsolute(cleaned) || /^[a-z]:/i.test(cleaned) || parts.some((p) => !p || p === "." || p === "..")) throw new Error("give a path inside the folder");
+  const realRoot = realpathSync(root.dir);
+  const abs = path.resolve(realRoot, ...parts);
+  // The nearest part that exists, resolved: a link inside the folder can't lead the change outside it.
+  let probe = abs;
+  while (!existsSync(probe)) probe = path.dirname(probe);
+  const inside = (p: string) => {
+    const rel = path.relative(realRoot, realpathSync(p));
+    return !rel.startsWith("..") && !path.isAbsolute(rel);
+  };
+  if (!inside(probe)) throw new Error("outside the folder");
+  const rel = parts.join("/");
+  const name = parts[parts.length - 1];
+  const why = refused(rel);
+  if (opts.secret) {
+    if (!isDotenv(name)) throw new Error("only .env files take values this way");
+    if (why && !/secrets/.test(why)) throw new Error(`${rel}: ${why}.`);
+  } else if (why) {
+    throw new Error(isDotenv(name) ? `${rel}: set its values with the secrets form; its content isn't shown or edited here.` : `${rel}: ${why}.`);
+  }
+  return { abs, rel, root };
+}
+
+/** Saves a text file the human edited; with `modified` (when they opened it), refuses if it changed on disk since. */
+export async function saveText(project: Project, given: string, agent: Agent | null | undefined, content: string, modified?: number) {
+  const target = writePath(project, given, agent);
+  const st = await fs.stat(target.abs).catch(() => null);
+  if (!st?.isFile()) throw new Error("not found");
+  const { kind } = kindOf(target.abs);
+  if (kind !== "text" && kind !== "markdown") throw new Error("only text files can be edited here");
+  if (Buffer.byteLength(content) > 3 * 1024 * 1024) throw new Error("too large to save from here");
+  if (modified !== undefined && Math.abs(st.mtimeMs - modified) > 1) throw new FileConflict(`${target.rel} changed on disk since you opened it.`);
+  await writeFileAtomic(target.abs, content);
+  return { rel: target.rel, where: target.root.where, agentId: target.root.agentId, modified: (await fs.stat(target.abs)).mtimeMs };
+}
+
+/** A new empty file or folder in a folder of the project (or of a helper's copy). */
+export async function createEntry(project: Project, dir: string, name: string, folder: boolean, agent?: Agent | null) {
+  const clean = name.trim();
+  if (!clean || clean.length > 255 || /[\\/:*?"<>|\x00-\x1f]/.test(clean) || clean === "." || clean === ".." || /[. ]$/.test(clean)) {
+    throw new Error("Use a name without / \\ : * ? \" < > | and not ending in a dot or space.");
+  }
+  const rel = dir.trim().replace(/\\/g, "/").replace(/^\/+|\/+$/g, "");
+  const target = writePath(project, rel ? `${rel}/${clean}` : clean, agent, { secret: !folder && isDotenv(clean) });
+  if (existsSync(target.abs)) throw new Error(`${target.rel} already exists.`);
+  if (!existsSync(path.dirname(target.abs))) throw new Error("not found");
+  if (folder) await fs.mkdir(target.abs);
+  else await fs.writeFile(target.abs, "", { flag: "wx" });
+  return { rel: target.rel, where: target.root.where, agentId: target.root.agentId };
+}
+
+/** Deletes a file, or a folder that's empty. */
+export async function deleteEntry(project: Project, given: string, agent?: Agent | null) {
+  const name = given.trim().replace(/\\/g, "/").replace(/\/+$/, "").split("/").pop() ?? "";
+  const target = writePath(project, given, agent, { secret: isDotenv(name) });
+  const st = await fs.lstat(target.abs).catch(() => null);
+  if (!st) throw new Error("not found");
+  if (st.isDirectory()) {
+    if ((await fs.readdir(target.abs)).length) throw new Error("Only empty folders can be deleted here.");
+    await fs.rmdir(target.abs);
+  } else await fs.unlink(target.abs);
+  return { rel: target.rel, where: target.root.where, agentId: target.root.agentId, folder: st.isDirectory() };
+}
+
+const DOTENV_LINE = /^\s*(export\s+)?([A-Za-z_][A-Za-z0-9_.-]*)\s*=/;
+const SECRET_NAME = /^[A-Za-z_][A-Za-z0-9_.-]{0,127}$/;
+
+/** The names set in a dotenv file, never their values (an empty list when it doesn't exist yet). */
+export async function secretNames(project: Project, given: string, agent?: Agent | null) {
+  const target = writePath(project, given, agent, { secret: true });
+  const text = await fs.readFile(target.abs, "utf8").catch(() => "");
+  const names = text.split(/\r?\n/).flatMap((l) => DOTENV_LINE.exec(l)?.[2] ?? []);
+  return { rel: target.rel, where: target.root.where, exists: existsSync(target.abs), names: [...new Set(names)] };
+}
+
+/** A value as a dotenv line holds it: bare when it can be, quoted otherwise. */
+const dotenvValue = (v: string) => (/^[A-Za-z0-9_./:@+,=-]*$/.test(v) ? v : `"${v.replace(/\\/g, "\\\\").replace(/"/g, '\\"').replace(/\r?\n/g, "\\n")}"`);
+
+/**
+ * Sets values in a dotenv file without reading them back: a value replaces the name's line (or is
+ * added), null removes it, an empty string leaves it as it is. Comments and other lines stay.
+ */
+export async function setSecrets(project: Project, given: string, agent: Agent | null | undefined, values: Record<string, string | null>) {
+  const target = writePath(project, given, agent, { secret: true });
+  for (const name of Object.keys(values)) if (!SECRET_NAME.test(name)) throw new Error(`"${name}" isn't a name a .env file can hold (letters, digits and _ . -, not starting with a digit).`);
+  if (!existsSync(path.dirname(target.abs))) throw new Error("not found");
+  const text = await fs.readFile(target.abs, "utf8").catch(() => "");
+  const eol = text.includes("\r\n") ? "\r\n" : "\n";
+  let lines = text ? text.replace(/\r?\n$/, "").split(/\r?\n/) : [];
+  const changed: string[] = [];
+  const removed: string[] = [];
+  for (const [name, value] of Object.entries(values)) {
+    const at = lines.findIndex((l) => DOTENV_LINE.exec(l)?.[2] === name);
+    if (value === null) {
+      if (at < 0) continue;
+      lines = lines.filter((l) => DOTENV_LINE.exec(l)?.[2] !== name);
+      removed.push(name);
+    } else if (value !== "") {
+      const line = `${at >= 0 ? (DOTENV_LINE.exec(lines[at])?.[1] ?? "") : ""}${name}=${dotenvValue(value)}`;
+      if (at >= 0) lines[at] = line;
+      else lines.push(line);
+      changed.push(name);
+    }
+  }
+  if (changed.length || removed.length) await writeFileAtomic(target.abs, lines.join(eol) + eol);
+  return { ...(await secretNames(project, given, agent)), changed, removed, agentId: target.root.agentId };
 }
 
 // ---------------------------------------------------------------- files agents share

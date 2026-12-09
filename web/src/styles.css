@@ -1143,6 +1143,17 @@ tr.file-view-target > td, tr.file-view-target > th { background: color-mix(in sr
 .file-view.embedded { max-width: none; margin: 0; padding: 0 24px 48px; }
 .file-view.embedded .file-view-head { padding-top: 12px; }
 .explorer-file { padding: 16px 24px; display: flex; flex-direction: column; gap: 14px; }
+.explorer-delete { display: none; padding: 2px; border-radius: var(--r-sm); color: var(--text-3); }
+.explorer-item:hover .explorer-delete, .explorer-item:focus-within .explorer-delete { display: inline-flex; }
+.explorer-delete:hover { color: var(--red); background: var(--surface-hover); }
+.explorer-new { display: flex; flex-direction: column; gap: 6px; padding: 6px 8px 8px; margin-bottom: 4px; border-bottom: 1px solid var(--border); }
+.explorer-new input { font-size: 13px; }
+.file-edit { width: 100%; min-height: 60vh; height: calc(100% - 8px); resize: vertical; font-family: var(--mono); font-size: 12.5px; line-height: 1.5; padding: 10px 12px; tab-size: 2; }
+.secrets-form { padding: 16px 24px; display: flex; flex-direction: column; gap: 12px; max-width: 720px; }
+.secrets-rows { display: flex; flex-direction: column; gap: 6px; }
+.secrets-row { display: grid; grid-template-columns: minmax(140px, 220px) 1fr auto; gap: 8px; align-items: center; }
+.secrets-row.gone .mono { text-decoration: line-through; color: var(--text-3); }
+.secrets-saved { color: var(--green); }
 .explorer-file-head { display: flex; align-items: center; gap: 8px; }
 .explorer-file-head strong { font-family: var(--mono); font-size: 13px; }
 .explorer-image { max-width: 100%; max-height: 70vh; object-fit: contain; align-self: flex-start; border: 1px solid var(--border); border-radius: var(--r); background: var(--panel); }

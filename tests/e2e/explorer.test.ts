@@ -1,4 +1,4 @@
-// The Explorer tab: the project's folders and files, read-only, without secrets; folders open on a
+// The Explorer tab: the project's folders and files, never a secret's content; folders open on a
 // click, text shows beside the tree, and Refresh picks up what the team wrote since.
 import assert from "node:assert/strict";
 import { mkdirSync, writeFileSync } from "node:fs";
@@ -21,7 +21,7 @@ test("the Explorer lists the project's files, hides secrets and shows a file bes
   mkdirSync(path.join(dir, "chapters"), { recursive: true });
   writeFileSync(path.join(dir, "chapters", "01-intro.md"), "# Intro\n\nThe **start** of the guide.\n");
   writeFileSync(path.join(dir, "notes.txt"), "first line\nsecond line\n");
-  writeFileSync(path.join(dir, ".env"), "SECRET=1\n");
+  writeFileSync(path.join(dir, ".env"), "SECRET=hunter2\n");
 
   const { page } = await openPage(symbio);
   await page.goto(`${symbio.base}/#/p/${project.id}`);
@@ -30,7 +30,10 @@ test("the Explorer lists the project's files, hides secrets and shows a file bes
   const item = (name: string) => tree.locator(".explorer-item", { hasText: name });
   await item("notes.txt").waitFor();
   assert.equal(await item("chapters").count(), 1);
-  assert.equal(await item(".env").count(), 0, "files that may hold secrets aren't listed");
+  // .env is listed so its values can be set, but its content never reaches the page.
+  await item(".env").click();
+  await page.locator('[data-testid="secrets-form"]').getByText("SECRET").waitFor();
+  assert.ok(!(await page.content()).includes("hunter2"), "a secret's value isn't in the page");
 
   await item("chapters").click();
   await item("01-intro.md").click();

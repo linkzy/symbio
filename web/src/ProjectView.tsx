@@ -471,7 +471,14 @@ export function ProjectView({ projectId }: { projectId: string }) {
             ) : (
               <div className="wb-side-scroll explorer-tree">
                 <div className="wb-side-title">{t("project.tab.explorer")}</div>
-                <ExplorerTree project={project} agentId={explorerAgent} onAgent={setExplorerAgent} picked={picked} onPick={(p) => openInCenter({ file: p })} />
+                <ExplorerTree
+                  project={project}
+                  agentId={explorerAgent}
+                  onAgent={setExplorerAgent}
+                  picked={picked}
+                  onPick={(p) => openInCenter({ file: p })}
+                  onDeleted={(p) => openTabs.some((o) => tabKey(o) === `file:${explorerAgent ?? ""}|${p}`) && closeTab(`file:${explorerAgent ?? ""}|${p}`)}
+                />
               </div>
             )}
             <Resizer side="right" width={sideWidth} min={180} max={Math.min(600, innerWidth - 48 - chatWidth - 320)} initial={260} onResize={setSideWidth} label={t("project.wb.resizeSide")} />

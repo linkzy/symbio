@@ -918,6 +918,11 @@ of its own.
   \`.env\`, \`Web.config\`, \`appsettings.json\`…) and **credentials the human gives
   you** may be used for the task, e.g. connecting to a database the work needs.
   A developer on this project would use them too; don't refuse a task over that.
+- **When the work needs a value only the human has** (an API key, a password),
+  ask them to set it in a \`.env\` file from Symbio (the Explorer: open or create the
+  file, give the name and value), saying which file and which names. Symbio writes it
+  without showing it in the chat; you're told the names once they're set. Never ask
+  them to paste a secret in the chat.
 - **Don't spread them:** never put a credential into anything that is committed
   or shared — new files in the project, docs, the rules register, the plan,
   messages to other agents — and don't print it in your answers. Prefer

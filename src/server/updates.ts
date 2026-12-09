@@ -413,6 +413,14 @@ export const AGENT_UPDATES: AgentUpdate[] = [
       "wait) and back when the hours end, and you're told. spawn_agent and model changes refuse them meanwhile. Leave work that " +
       "needs those models for outside the peak hours when you can.",
   },
+  {
+    id: "2026-12-09-human-edits-files",
+    text:
+      "Files: the human can now edit, create and delete files from Symbio's Explorer, and set values in a .env file without " +
+      "them showing in the chat. When the work needs a key or password only the human has, ask them to set it in a .env " +
+      "(say which file and which names) instead of pasting it in the chat; you get a note with the names once they're set. " +
+      "A helper is told when the human changes a file in its own copy.",
+  },
 ];
 
 /** Entries a project hasn't been told about yet. */

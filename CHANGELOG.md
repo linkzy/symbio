@@ -5,6 +5,12 @@ versions follow [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+- **Change files from the browser** (#89): in the Explorer, edit and save a text file (with a warning, and a choice,
+  if an agent changed it since you opened it), create files and folders, and delete a file or an empty folder, in the
+  project folder or a helper's copy. **`.env` files are write-only:** listed, and opened as a form of names where you
+  type new values; they're written to the file and never shown again, and agents are told the names, never the
+  values. Agents now ask for keys that way instead of in the chat.
+
 ## [0.47.0]
 
 - **Subscription allowances, read live** (Settings → Usage and costs): with your OpenCode Go key, its 5-hour, weekly
