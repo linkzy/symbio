@@ -29,8 +29,18 @@ closes, so it never outlives Symbio. (Verified: an agent shell sees an empty var
 
 If the human opts in to an OpenCode on PATH (Settings → Agent runtimes), the same private server is
 started from that executable. It can be a newer or older version than the one verified here, so
-re-check the endpoints below before relying on a new behavior with that setup. On Windows an npm
-`.cmd` shim is started through `cmd.exe`, with only fixed arguments and a quoted absolute path.
+re-check the endpoints below before relying on a new behavior with that setup. On Windows the
+program an npm `.cmd` shim names (`opencode.exe`) is started directly; only a shim Symbio can't read
+goes through `cmd.exe`, with fixed arguments and a quoted absolute path.
+
+**OpenCode 1.x can't be that server.** The `opencode-ai` npm package (1.19.6 when checked,
+2026-12-14), still what older guides and some Windows package managers install as `opencode`, has
+no `serve --stdio` and another API: started as above, it prints its help and exits with code 1.
+Symbio needs OpenCode 2 (`@opencode/cli`). It reads the computer's copy's version (`--version`)
+before offering or starting it (`incompatibleVersion` in `runtime/install.ts`): a 1.x is shown as too
+old and passed over (Symbio's own copy runs instead, when there is one). A program that prints help
+instead of starting gets the same explanation (`startupError`). The newest `@opencode/cli` (2.5.1)
+passed the contract test as it is.
 
 Agents' shells inherit `CI=1`, `npm_config_yes=true`, `GIT_TERMINAL_PROMPT=0` and `PIP_NO_INPUT=1`
 so commands don't hang waiting for input. The PID is stored in `~/.symbio/opencode.pid`; on start,

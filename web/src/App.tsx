@@ -1,3 +1,4 @@
+import { RuntimeProblems } from "./RuntimeProblem";
 import { useEffect, useRef, useState } from "react";
 import { MachineBadge } from "./Machine";
 import { AnimatePresence, motion } from "motion/react";
@@ -169,6 +170,7 @@ export function App() {
         </div>
       </header>
       <RemoteBanner />
+      <RuntimeProblems runtime={runtime} only={projectRuntime} />
       <AnimatePresence mode="wait">
         <motion.main
           key={route.page === "project" ? route.id : route.page}

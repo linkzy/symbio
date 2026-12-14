@@ -101,6 +101,36 @@ when `SYMBIO_HOME` is set, and the vault key goes to its own credential entry.
 7. Defender flagged nothing (Windows); the installer again updates in place; uninstall removes
    everything it added.
 
+## Scenarios: machines like real people's
+
+A clean machine is only one kind of computer. **Scenarios** prepare the Sandbox first like a given
+person's machine, then run the same smoke test, with extra checks for that case. Each is a small
+script in `scripts/platform/scenarios/` (Windows for now):
+
+| Scenario | The machine | What it checks |
+|---|---|---|
+| `clean` | nothing installed | the installer, as most people meet Symbio |
+| `opencode-v1` | OpenCode 1.x on the PATH (`npm install -g opencode-ai`, what older guides and package managers give) | Symbio says it's too old and doesn't offer it |
+| `opencode-v1-and-own` | the same, chosen before Symbio checked, and Symbio's own OpenCode installed | Symbio's own runs instead |
+| `opencode-v2` | the newest OpenCode on the PATH (`npm install -g @opencode/cli`) | it's offered and runs as it is |
+| `old-node` | Node.js 18 on the PATH | the installer and `sym` use Symbio's own Node.js |
+| `npm-global` | Node.js 22, `npm install -g symbio` (no installer) | `sym` and a runtime install work that way too |
+| `accented-home` | Symbio's folder under a path with spaces and accents | everything, including a runtime download, works there |
+| `port-taken` | another program listening on Symbio's port | `sym` says so instead of hanging |
+| `update-running` | Symbio running when the line is run again | the update stops it, replaces it and starts it again |
+| `offline` | no network (`# sandbox: no-network`) | the installer says why in words and leaves nothing half-done |
+
+```powershell
+pwsh scripts/platform/windows-sandbox.ps1 -Scenario opencode-v1           # one
+pwsh scripts/platform/windows-scenarios.ps1                               # all, one after the other
+pwsh scripts/platform/windows-scenarios.ps1 -Package $env:TEMP\symbio-<version>.tgz -Only opencode-v1,old-node
+```
+
+`windows-scenarios.ps1` prints a table of the results (each scenario takes 5–10 minutes). A new
+scenario is a script that prepares the machine (`_common.ps1` has helpers: a Node.js of a given
+major on the PATH, `npm install -g`) and sets what to check (the `SMOKE_*` variables in
+`smoke.ps1`'s header). Add one when a user meets something the matrix didn't.
+
 What they don't check, and needs a person in the Sandbox or a VM with a screen: the shortcut opens
 the browser, SmartScreen and Defender prompts while downloading, the folder picker, sign-in flows.
 macOS runs on CI only for now: its Keychain there belongs to a logged-in runner, not a clean Mac.

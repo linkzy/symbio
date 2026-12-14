@@ -437,6 +437,8 @@ export interface RuntimeStatus {
   version: string | null;
   error: string | null;
   memoryMB?: number | null;
+  /** The copy on the computer is the one chosen (instead of Symbio's own). */
+  fromComputer?: boolean;
 }
 
 /** An agent runtime as Settings shows it (GET /runtimes): installing it, and GitHub Copilot's sign-in. */
@@ -476,6 +478,8 @@ export interface RuntimeView {
   computer: {
     path: string;
     version: string | null;
+    /** Too old to run Symbio's agents: why, in words (null: it can, or its version isn't known yet). */
+    incompatible: string | null;
     chosen: boolean;
     account: { label: string; via: "account" | "cloud" | "key" } | null;
     sdkSizeMB: number;

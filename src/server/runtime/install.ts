@@ -220,6 +220,34 @@ export function findOnPath(kind: RuntimeKind): Located | null {
   return null;
 }
 
+/**
+ * The oldest copy on the computer Symbio can run, per runtime. OpenCode 1.x (the "opencode-ai" package,
+ * still what older guides and Windows package managers give) has another server API and no
+ * `serve --stdio`: it prints its help and exits (verified with 1.19.6, 2026-12-14).
+ */
+const MIN_VERSIONS: Partial<Record<RuntimeKind, { version: string; how: string }>> = {
+  opencode: { version: "2.0.0", how: "npm install -g @opencode/cli" },
+};
+
+const versionParts = (v: string) => (/^(\d+)\.(\d+)\.(\d+)/.exec(v) ?? []).slice(1).map(Number);
+
+/** Why a copy of this version can't run Symbio's agents (null: it can, or its version isn't known). */
+export function incompatibleVersion(kind: RuntimeKind, version: string | null | undefined): string | null {
+  const min = MIN_VERSIONS[kind];
+  if (!min || !version) return null;
+  const have = versionParts(version);
+  const need = versionParts(min.version);
+  if (have.length !== 3) return null;
+  for (let i = 0; i < 3; i++) {
+    if (have[i] > need[i]) return null;
+    if (have[i] < need[i]) {
+      const label = RUNTIME_PACKAGES[kind].label;
+      return `${label} ${version} on this computer is too old for Symbio: it needs ${label} ${need[0]} or newer. Update it (${min.how}), or use Symbio's own copy.`;
+    }
+  }
+  return null;
+}
+
 /** The installed runtime, or null. */
 export function locate(kind: RuntimeKind): Located | null {
   const spec = RUNTIME_PACKAGES[kind];
@@ -230,16 +258,19 @@ export function locate(kind: RuntimeKind): Located | null {
   // Chosen by the human: PATH can hold any version, so never use it silently.
   if (loadRuntimeSettings().fromComputer[kind]) {
     const onPath = findOnPath(kind);
-    if (onPath) {
+    // One too old to run (its version read already, see computerVersion) is passed over: Symbio's own, if any.
+    if (onPath && !incompatibleVersion(kind, versions.get(onPath.entry)?.version)) {
       const version = versions.get(onPath.entry)?.version ?? null;
       if (spec.sdk) {
         // Driven through the SDK: without it (not downloaded yet) there's nothing to run.
         const sdk = sdkCopy(kind);
         return sdk ? { entry: sdk, source: "path", version, program: programOf(onPath) } : null;
       }
-      // OpenCode is started through its shim as it is; Codex's program directly.
-      if (kind === "opencode") return { ...onPath, version };
-      return { entry: programOf(onPath), source: "path", version };
+      // The program an npm shim names, started directly (no cmd.exe: it splits paths at spaces, and Node
+      // warns about it); a shim it can't read is started through cmd.exe as it is.
+      const program = programOf(onPath);
+      if (kind === "opencode" && program === onPath.entry) return { ...onPath, version };
+      return { entry: program, source: "path", version };
     }
   }
   if (fromEnv) return { entry: fromEnv, source: "environment", version: null };
@@ -280,11 +311,17 @@ export async function computerVersion(found: Located): Promise<string | null> {
   }
   const known = versions.get(found.entry);
   if (known && known.mtime === mtime) return known.version;
+  // The program an npm shim names, run directly (a script with this Node); through cmd.exe only when
+  // the shim can't be read (the path is quoted, and comes from the PATH, not from a request).
+  const program = programOf(found);
+  const [file, args, shell] =
+    program !== found.entry
+      ? /\.[cm]?js$/i.test(program)
+        ? [process.execPath, [program, "--version"], false]
+        : [program, ["--version"], false]
+      : [found.shell ? `"${found.entry}"` : found.entry, ["--version"], !!found.shell];
   const output = await new Promise<string>((resolve) =>
-    // Through cmd.exe for .cmd shims; the path is quoted, and comes from the PATH, not from a request.
-    execFile(found.shell ? `"${found.entry}"` : found.entry, ["--version"], { timeout: 8000, windowsHide: true, shell: !!found.shell }, (_err, stdout) =>
-      resolve(String(stdout ?? "")),
-    ),
+    execFile(file, args, { timeout: 8000, windowsHide: true, shell }, (_err, stdout) => resolve(String(stdout ?? ""))),
   );
   const version = /\d+\.\d+\.\d+(?:[-.][\w.]+)?/.exec(output)?.[0]?.replace(/\.$/, "") ?? null;
   versions.set(found.entry, { mtime, version });
@@ -418,7 +455,8 @@ export class RuntimeInstaller extends EventEmitter<{ change: [RuntimeKind] }> {
         // Without install scripts too: leaving out optional packages leaves Copilot's FFI library
         // (koffi) without its prebuilt binaries, and its script then tries to compile it (it isn't
         // used when the SDK starts a program; verified).
-        await npmInstall(dir, `${spec.npm}@${testedVersion(kind)}`, [...(sdkOnly ? ["--omit=optional", "--ignore-scripts"] : []), "--cache", cache], (line) => {
+        // The cache relative to the folder npm runs in: no path of the human's (spaces, accents) on its command line.
+        await npmInstall(dir, `${spec.npm}@${testedVersion(kind)}`, [...(sdkOnly ? ["--omit=optional", "--ignore-scripts"] : []), "--cache", path.relative(dir, cache)], (line) => {
           state.log = [...state.log, line].slice(-12);
           this.onChange(kind);
         });
@@ -470,14 +508,35 @@ export function withOwnNode(env: NodeJS.ProcessEnv): NodeJS.ProcessEnv {
   return { ...env, [key]: `${path.dirname(process.execPath)}${path.delimiter}${env[key] ?? ""}` };
 }
 
+/**
+ * npm's own script beside the Node.js running Symbio (Windows: node_modules\npm\bin; elsewhere
+ * lib/node_modules/npm/bin), to run npm with this Node and no shell. Null when it isn't there.
+ */
+export function npmCliBeside(execPath = process.execPath, platform = process.platform): string | null {
+  const base = path.dirname(execPath);
+  const file = platform === "win32" ? path.join(base, "node_modules", "npm", "bin", "npm-cli.js") : path.join(base, "..", "lib", "node_modules", "npm", "bin", "npm-cli.js");
+  return existsSync(file) ? file : null;
+}
+
+/**
+ * How npm is started with these arguments. Without a shell when npm's script is beside this Node:
+ * on Windows `npm.cmd` needs cmd.exe, which splits arguments at spaces (a cache folder under
+ * C:\Users\José Silva broke every runtime install). Otherwise through cmd.exe, each argument quoted.
+ */
+export function npmLaunch(args: string[], platform = process.platform, cli = npmCliBeside(process.execPath, platform)): { command: string; args: string[]; shell: boolean } {
+  if (cli) return { command: process.execPath, args: [cli, ...args], shell: false };
+  if (platform !== "win32") return { command: "npm", args, shell: false };
+  return { command: "npm.cmd", args: args.map((a) => (/[\s&^|<>()%!"]/.test(a) ? `"${a.replace(/"/g, '""')}"` : a)), shell: true };
+}
+
 /** `npm install <spec>` in a folder, with npm's output line by line. */
 function npmInstall(dir: string, spec: string, extra: string[], onLine: (line: string) => void): Promise<void> {
   return new Promise((resolve, reject) => {
-    const win = process.platform === "win32";
-    // In the folder itself (cwd), so its path never goes through a shell.
-    const child = spawn(win ? "npm.cmd" : "npm", ["install", spec, "--no-audit", "--no-fund", "--omit=dev", ...extra, "--loglevel=http"], {
+    // In the folder itself (cwd), so its path isn't an argument.
+    const launch = npmLaunch(["install", spec, "--no-audit", "--no-fund", "--omit=dev", ...extra, "--loglevel=http"]);
+    const child = spawn(launch.command, launch.args, {
       cwd: dir,
-      shell: win,
+      shell: launch.shell,
       windowsHide: true,
       env: { ...withOwnNode(process.env), npm_config_update_notifier: "false" },
     });

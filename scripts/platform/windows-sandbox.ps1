@@ -8,6 +8,7 @@
 #   pwsh scripts/platform/windows-sandbox.ps1                  # this checkout's installer
 #   pwsh scripts/platform/windows-sandbox.ps1 -Installer https://symbio.linkzy.dev/install.ps1
 #   pwsh scripts/platform/windows-sandbox.ps1 -Keep            # leave the Sandbox open to look around
+#   pwsh scripts/platform/windows-sandbox.ps1 -Scenario opencode-v1   # a machine prepared like someone's (scenarios/)
 #
 # The report goes to scripts/platform/results/ (ignored by git).
 param(
@@ -15,6 +16,8 @@ param(
   [string]$Version = "",               # SYMBIO_VERSION for the installer; default: the latest release
   [string]$Runtimes = "opencode copilot",
   [string]$Package = "",               # a .tgz from `npm pack` to test instead of the published Symbio
+  [string]$Scenario = "",              # a script in scenarios/ that prepares the machine first
+  [switch]$NoNetwork,                  # no network in the Sandbox (the offline scenario)
   [int]$TimeoutMinutes = 40,
   [switch]$Keep
 )
@@ -26,7 +29,7 @@ $stamp = Get-Date -Format "yyyyMMdd-HHmmss"
 $results = Join-Path $here "results"
 $shared = Join-Path $env:LOCALAPPDATA "symbio-platform\sandbox\$stamp" # mapped into the Sandbox as C:\symbio-smoke
 New-Item -ItemType Directory -Force $results, $shared | Out-Null
-$report = Join-Path $results "$stamp-windows-sandbox.txt"
+$report = Join-Path $results "$stamp-windows-sandbox$(if ($Scenario) { "-$Scenario" }).txt"
 
 $wsbCli = Get-Command wsb.exe -ErrorAction SilentlyContinue
 $client = Get-Command WindowsSandbox.exe -ErrorAction SilentlyContinue
@@ -37,6 +40,10 @@ if (-not $wsbCli -and -not $client) {
 Copy-Item (Join-Path $here "smoke.ps1") $shared
 Copy-Item (Join-Path $repo "scripts\install\install.ps1") $shared
 if ($Package) { Copy-Item $Package (Join-Path $shared "symbio.tgz") }
+if ($Scenario) {
+  if (-not (Test-Path (Join-Path $here "scenarios\$Scenario.ps1"))) { throw "No scenario '$Scenario' in scenarios/." }
+  Copy-Item (Join-Path $here "scenarios") (Join-Path $shared "scenarios") -Recurse
+}
 # What the smoke test is told, set before it runs (the logon command stays short).
 $setup = @(
   "`$env:SMOKE_DIR = 'C:\symbio-smoke'"
@@ -45,6 +52,7 @@ $setup = @(
   $(if ($Version) { "`$env:SYMBIO_VERSION = '$Version'" })
   $(if ($Package) { "`$env:SMOKE_PACKAGE = 'C:\symbio-smoke\symbio.tgz'" })
   $(if ($Keep) { "`$env:SMOKE_KEEP = '1'" })
+  $(if ($Scenario) { "`$env:SMOKE_SCENARIO = '$Scenario'" })
 ) | Where-Object { $_ }
 Set-Content (Join-Path $shared "setup.ps1") $setup
 
@@ -57,7 +65,7 @@ $logon = if ($Keep) { "powershell.exe -NoExit -Command `"$run`"" } else { "power
 # never logs in (seen on Windows 11 26300). Symbio needs no GPU.
 $config = @"
 <Configuration>
-  <Networking>Enable</Networking>
+  <Networking>$(if ($NoNetwork) { "Disable" } else { "Enable" })</Networking>
   <vGPU>Disable</vGPU>
   <MemoryInMB>8192</MemoryInMB>
   <MappedFolders>
@@ -87,7 +95,7 @@ Write-Host "Running the smoke test in the Sandbox (it takes several minutes; wat
 while (-not (Test-Path $done) -and (Get-Date) -lt $deadline) { Start-Sleep 10 }
 
 $header = @(
-  "Symbio platform smoke test: Windows Sandbox"
+  "Symbio platform smoke test: Windows Sandbox$(if ($Scenario) { ", scenario $Scenario" })"
   "Date: $(Get-Date -Format 'yyyy-MM-dd HH:mm zzz')"
   "Host: $((Get-CimInstance Win32_OperatingSystem).Caption) $([Environment]::OSVersion.Version)"
   "Checkout: $(git -C $repo rev-parse --short HEAD) $(git -C $repo branch --show-current)"

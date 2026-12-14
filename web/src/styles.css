@@ -1113,6 +1113,7 @@ tr.file-view-target > td, tr.file-view-target > th { background: color-mix(in sr
 .agent-pin { display: inline-flex; margin-left: 5px; color: var(--accent-text); vertical-align: -1px; }
 .banner.amber { background: var(--amber-soft); }
 .banner.amber svg { color: var(--amber); }
+.runtime-problem .muted { overflow-wrap: anywhere; }
 
 /* Settings → Appearance: one card per theme, with a small preview in its own colors. */
 .theme-cards { display: grid; grid-template-columns: repeat(auto-fill, minmax(200px, 1fr)); gap: 10px; }

@@ -7,7 +7,7 @@ import type { OpencodeRuntime } from "./opencode/runtime.js";
 import { runtimeOf, type AgentRuntime, type RuntimeKind } from "./runtime/types.js";
 import { pages } from "./autostop.js";
 import { computerAccount } from "./runtime/accounts.js";
-import { computerVersion, findOnPath, hasInstalledCopy, isInstalled, knownVersion, locate, NotInstalledError, RUNTIME_PACKAGES, RuntimeInstaller, sdkCopy, testedVersion } from "./runtime/install.js";
+import { computerVersion, findOnPath, hasInstalledCopy, incompatibleVersion, isInstalled, knownVersion, locate, NotInstalledError, RUNTIME_PACKAGES, RuntimeInstaller, sdkCopy, testedVersion } from "./runtime/install.js";
 import { loadRuntimeSettings, setFromComputer } from "./runtime/settings.js";
 import { CopilotRuntime } from "./copilot/runtime.js";
 import { ClaudeRuntime } from "./claude/runtime.js";
@@ -201,6 +201,8 @@ export function createApi(store: Store, runtime: OpencodeRuntime, team: Team, co
       version: r.version,
       error: r.lastError,
       memoryMB: memoryMB(r),
+      // The computer's copy is the one chosen: a failure to start can offer Symbio's own instead.
+      fromComputer: loadRuntimeSettings().fromComputer[r.kind] === true,
     })),
   });
   /** Calls `fn` when any runtime's state changes; returns the way to stop. */
@@ -224,7 +226,11 @@ export function createApi(store: Store, runtime: OpencodeRuntime, team: Team, co
     const kind = (typeof body.usePathOpenCode === "boolean" ? "opencode" : body.kind) as RuntimeKind | undefined;
     const on = typeof body.usePathOpenCode === "boolean" ? body.usePathOpenCode : body.fromComputer;
     if (!kind || !RUNTIME_PACKAGES[kind] || typeof on !== "boolean") return c.json({ error: "Give a runtime (kind) and fromComputer: true or false." }, 400);
-    if (on && !findOnPath(kind)) return c.json({ error: `${RUNTIME_PACKAGES[kind].label} isn't on this computer (its program wasn't found on the PATH).` }, 400);
+    const onPath = findOnPath(kind);
+    if (on && !onPath) return c.json({ error: `${RUNTIME_PACKAGES[kind].label} isn't on this computer (its program wasn't found on the PATH).` }, 400);
+    // One too old to run Symbio's agents isn't chosen: it would only fail to start.
+    const tooOld = on && onPath ? incompatibleVersion(kind, await computerVersion(onPath)) : null;
+    if (tooOld) return c.json({ error: tooOld }, 400);
     await setFromComputer(kind, on);
     // Copilot and Claude Code run the computer's program through their SDK: fetched now (a few MB) when Symbio has none.
     if (on && RUNTIME_PACKAGES[kind].sdk && !locate(kind)) {
@@ -254,6 +260,8 @@ export function createApi(store: Store, runtime: OpencodeRuntime, team: Team, co
     return {
       path: found.entry,
       version: version ?? null,
+      // Too old to run Symbio's agents (why, in words): not offered, and passed over if chosen before.
+      incompatible: incompatibleVersion(kind, version),
       chosen: loadRuntimeSettings().fromComputer[kind] === true,
       // Who it's set up with (a label, never a key), and what Symbio downloads to use it (its SDK).
       account: computerAccount(kind),

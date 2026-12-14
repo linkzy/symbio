@@ -14,6 +14,7 @@
 
 import { execFileSync, exec, spawn, spawnSync } from "node:child_process";
 import { copyFileSync, existsSync, mkdirSync, mkdtempSync, openSync, readFileSync, writeFileSync } from "node:fs";
+import net from "node:net";
 import os from "node:os";
 import path from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
@@ -61,11 +62,25 @@ async function api(method, p, body) {
 async function state() {
   try {
     const r = await api("GET", "/api/runtime");
-    if (r.status === 200 || (r.status === 401 && r.body?.code === "locked")) return "running";
+    // Symbio's own answer, not just any 200: another program on the port isn't a Symbio to open.
+    if ((r.status === 200 && typeof r.body?.state === "string" && Array.isArray(r.body?.runtimes)) || (r.status === 401 && r.body?.code === "locked")) return "running";
     return "other";
-  } catch {
-    return "stopped";
+  } catch (err) {
+    // Nothing listening is "stopped"; something that answers in a way Symbio doesn't (or not at all) is another program.
+    const code = err?.cause?.code ?? err?.code;
+    return code === "ECONNREFUSED" || (code === "ECONNRESET" && !(await listening())) ? "stopped" : "other";
   }
+}
+
+/** Whether anything accepts connections on the port (a program that closes them at once still does). */
+function listening() {
+  return new Promise((resolve) => {
+    const socket = net.connect({ host: "127.0.0.1", port: PORT });
+    socket.setTimeout(2000);
+    socket.once("connect", () => (socket.destroy(), resolve(true)));
+    socket.once("timeout", () => (socket.destroy(), resolve(false)));
+    socket.once("error", () => resolve(false));
+  });
 }
 
 function openBrowser(url) {
@@ -84,7 +99,9 @@ async function start() {
     return;
   }
   if (s === "other") {
-    console.error(`Port ${PORT} is used by another program. Start Symbio on another port: SYMBIO_PORT=4320 sym`);
+    // As typed in the terminal people have: PowerShell on Windows, a POSIX shell elsewhere.
+    const how = process.platform === "win32" ? "$env:SYMBIO_PORT=4320; sym" : "SYMBIO_PORT=4320 sym";
+    console.error(`Port ${PORT} is used by another program. Close it, or start Symbio on another port: ${how}`);
     process.exit(1);
   }
   if (!existsSync(server)) {
@@ -101,9 +118,16 @@ async function start() {
     env: { ...process.env, SYMBIO_NO_OPEN: "1" },
   });
   child.unref();
+  // It can end before answering (the port taken meanwhile, a broken install): said at once, not after a minute.
+  let exited = null;
+  child.once("exit", (code) => (exited = code));
   process.stdout.write("Starting Symbio");
   for (let i = 0; i < 60; i++) {
     await sleep(1000);
+    if (exited !== null) {
+      console.error(`\nSymbio stopped as it started (code ${exited}). See the log: ${LOG}`);
+      process.exit(1);
+    }
     if ((await state()) === "running") {
       console.log(`\nSymbio is running: ${link()}\nStop it with "sym stop". Log: ${LOG}`);
       openBrowser(link());

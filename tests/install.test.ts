@@ -202,3 +202,28 @@ test("the version of a copy on the computer is read from --version, once per fil
   assert.equal(await computerVersion(found), "1.0.116");
   assert.equal(knownVersion(found), "1.0.116");
 });
+
+test("a computer's OpenCode too old to run Symbio is said so, with how to fix it; 2.x and unknown versions pass", async () => {
+  const { incompatibleVersion } = await import("../src/server/runtime/install.js");
+  assert.match(incompatibleVersion("opencode", "1.19.6") ?? "", /^OpenCode 1\.19\.6 on this computer is too old for Symbio: it needs OpenCode 2 or newer\. Update it \(npm install -g @opencode\/cli\)/);
+  assert.equal(incompatibleVersion("opencode", "2.0.0"), null);
+  assert.equal(incompatibleVersion("opencode", "2.5.1"), null);
+  assert.equal(incompatibleVersion("opencode", "10.0.0"), null);
+  assert.equal(incompatibleVersion("opencode", null), null, "not known yet: not judged");
+  assert.equal(incompatibleVersion("codex", "0.1.0"), null, "no minimum for the others");
+});
+
+test("an OpenCode that prints its help instead of starting is explained", async () => {
+  const { startupError } = await import("../src/server/opencode/runtime.js");
+  const help = ["opencode serve", "starts a headless opencode server", "Options:", "  -h, --help      show help", "      --port      port to listen on"];
+  assert.match(startupError("opencode exited during startup: …", help, '"C:\\Users\\w\\AppData\\Roaming\\npm\\opencode.cmd"'), /^The OpenCode at C:\\Users\\w\\AppData\\Roaming\\npm\\opencode\.cmd didn't start as Symbio's server: it printed its help/);
+  assert.equal(startupError("opencode exited during startup: EADDRINUSE", ["listen EADDRINUSE"], "opencode"), "opencode exited during startup: EADDRINUSE");
+});
+
+test("npm runs without a shell beside Symbio's Node; through cmd.exe only as a last resort, every spaced argument quoted", async () => {
+  const { npmLaunch } = await import("../src/server/runtime/install.js");
+  const args = ["install", "x@1", "--cache", "C:\\Users\\José Silva\\.symbio\\cache"];
+  assert.deepEqual(npmLaunch(args, "win32", "C:\\node\\node_modules\\npm\\bin\\npm-cli.js"), { command: process.execPath, args: ["C:\\node\\node_modules\\npm\\bin\\npm-cli.js", ...args], shell: false });
+  assert.deepEqual(npmLaunch(args, "win32", null), { command: "npm.cmd", args: ["install", "x@1", "--cache", '"C:\\Users\\José Silva\\.symbio\\cache"'], shell: true });
+  assert.deepEqual(npmLaunch(args, "linux", null), { command: "npm", args, shell: false });
+});

@@ -221,9 +221,11 @@ export function ComputerCopy({ view, onChange }: { view: RuntimeView; onChange: 
   return (
     <div className="runtime-computer" data-testid="computer-copy">
       <label className="check">
-        <input type="checkbox" checked={copy.chosen} disabled={busy} onChange={(e) => void choose(e.target.checked)} />
+        {/* One too old can still be turned off (chosen before Symbio checked), never on. */}
+        <input type="checkbox" checked={copy.chosen} disabled={busy || (!!copy.incompatible && !copy.chosen)} onChange={(e) => void choose(e.target.checked)} />
         {t("agents.runtimes.computer.use", { version })}
       </label>
+      {copy.incompatible && <div className="error" data-testid="computer-incompatible">{copy.incompatible}</div>}
       {account && <p className="runtime-card-desc">{account}</p>}
       <p className="runtime-card-desc subtle">
         {t("agents.runtimes.computer.desc", { path: copy.path })}{" "}

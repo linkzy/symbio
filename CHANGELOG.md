@@ -5,6 +5,28 @@ versions follow [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+- **`sym` with another program on Symbio's port** says so at once (and how to use another port, as typed in
+  PowerShell on Windows). Before, a program that answered there was taken for Symbio and opened in the browser, and one
+  that closed connections made `sym` wait a minute before pointing at the log. `sym` also says right away when Symbio
+  stops as it starts.
+
+- **Installing a runtime failed when Symbio's folder has a space in its path** (since 0.43.0): on Windows, anyone whose
+  user folder has one, like `C:\Users\José Silva`. npm was started through `cmd.exe`, which split its cache folder at
+  the space. npm now runs with Symbio's Node.js and no shell (found by the new `accented-home` platform scenario).
+
+- **An OpenCode on the computer that's too old is said so** (reported by a user on a new Windows 11): OpenCode 1.x
+  (the `opencode-ai` package, what older guides and package managers install) can't run as Symbio's server. Symbio
+  found it and offered it, then it failed to start in a loop with only OpenCode's help text as the reason. Now its
+  version is read first: the first screen and Settings say it's too old (and how to update it), it can't be chosen,
+  and one chosen before is passed over for Symbio's own copy. Any other program that prints its help instead of
+  starting is explained the same way.
+- **A runtime that can't start shows under the top bar**, with the reason and, for the computer's copy, *Use Symbio's
+  own*, instead of only a yellow dot with the reason in a tooltip. One that fails right as it starts no longer
+  restarts in a loop.
+- **Platform scenarios** (`scripts/platform/scenarios/`): the Windows Sandbox test prepared like real people's
+  machines (an old or new OpenCode already there, an old Node.js, `npm install -g symbio`, a home folder with
+  accents, the port taken, updating while Symbio runs, offline), one after the other with `windows-scenarios.ps1`.
+
 - **Change files from the browser** (#89): in the Explorer, edit and save a text file (with a warning, and a choice,
   if an agent changed it since you opened it), create files and folders, and delete a file or an empty folder, in the
   project folder or a helper's copy. **`.env` files are write-only:** listed, and opened as a form of names where you

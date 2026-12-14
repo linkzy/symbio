@@ -32,7 +32,8 @@ export function useReadiness(runtimes: RuntimeView[] | null): { ready: boolean |
   const models: Record<string, number | null> = {};
   for (const r of installed) models[r.kind] = r.kind === "opencode" ? openCodeModels : r.login ? 1 : r.state === "running" ? 0 : null;
   if (!runtimes) return { ready: null, models };
-  const failed = (r: RuntimeView) => r.state === "crashed" && !!r.error;
+  // Failing to start (a computer's copy too old, a broken install): not ready, also while it tries again.
+  const failed = (r: RuntimeView) => !!r.error && (r.state === "crashed" || r.state === "starting");
   const ready = installed.some((r) => !failed(r) && (r.kind === "opencode" || (models[r.kind] ?? 0) > 0));
   const unknown = installed.some((r) => models[r.kind] === null);
   return { ready: ready ? true : unknown ? null : false, models };
@@ -93,6 +94,8 @@ export function FirstRun({ runtimes, reload, onNewProject }: { runtimes: Runtime
 
   const step1 = installed.length > 0;
   const found = runtimes.filter((r) => r.computer);
+  // Only copies too old to use: installing Symbio's own is the way, so it shows open.
+  const onlyIncompatible = found.length > 0 && found.every((r) => r.computer!.incompatible);
   return (
     <div className="first-run section" style={{ padding: 16 }} data-testid="first-run">
       <div>
@@ -125,7 +128,7 @@ export function FirstRun({ runtimes, reload, onNewProject }: { runtimes: Runtime
                       <ComputerChoice key={r.kind} view={r} onChange={reload} />
                     ))}
                   </div>
-                  <details className="more-options runtime-fresh">
+                  <details className="more-options runtime-fresh" open={onlyIncompatible}>
                     <summary>{t("firstRun.runtime.fresh")}</summary>
                     <div className="runtime-cards">
                       {runtimes.map((r) => (
@@ -262,6 +265,18 @@ function ComputerChoice({ view, onChange }: { view: RuntimeView; onChange: () =>
   const [error, setError] = useState<string | null>(null);
   const copy = view.computer!;
   const account = accountLine(view);
+  // Too old to run Symbio's agents: said, and not offered (Symbio's own copy is, below).
+  if (copy.incompatible) {
+    return (
+      <div className="runtime-card" data-runtime={view.kind} data-testid="computer-choice">
+        <div className="list-title">
+          {view.label}
+          {copy.version ? <span className="subtle"> {copy.version}</span> : null}
+        </div>
+        <p className="runtime-card-desc error" data-testid="computer-incompatible">{copy.incompatible}</p>
+      </div>
+    );
+  }
   async function use() {
     setBusy(true);
     setError(null);

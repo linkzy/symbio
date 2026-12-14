@@ -143,11 +143,18 @@ const PROGRAM_VERSION = { opencode: "9.9.9", copilot: "1.0.200", claude: "2.1.40
  * script elsewhere. OpenCode and Codex run their stand-ins; Copilot's and Claude Code's only say
  * their version (their SDK stand-ins do the work). `broken`: one this Symbio can't run.
  */
-function programOnPath(root: string, broken = false): Record<string, string> {
+function programOnPath(root: string, broken = false, old = false): Record<string, string> {
   const dir = path.join(root, "path-bin");
   mkdirSync(dir, { recursive: true });
   let source: string;
-  if (broken) {
+  if (old) {
+    // OpenCode 1.x: its version, and its help instead of a server (it has no `serve --stdio`).
+    source = path.join(root, "old.mjs");
+    writeFileSync(
+      source,
+      'if (process.argv[2] === "--version") console.log("1.19.6"); else { console.error("opencode serve\\n\\nstarts a headless opencode server\\n\\nOptions:\\n  -h, --help  show help\\n      --port  port to listen on"); process.exit(1); }\n',
+    );
+  } else if (broken) {
     source = path.join(root, "broken.mjs");
     writeFileSync(source, 'if (process.argv[2] === "--version") console.log("9.0.0"); else process.exit(1);\n');
   } else if (RUNTIME === "opencode" || RUNTIME === "codex") {
@@ -247,9 +254,46 @@ test("a runtime on the computer that doesn't start with this Symbio offers Symbi
   const { page } = await openPage(symbio);
   const failed = page.locator('[data-testid="first-run"] [data-testid="computer-failed"]');
   await failed.locator(".error", { hasText: `${LABEL[RUNTIME]} on this computer didn't start with Symbio` }).waitFor({ timeout: 30_000 });
+  // And under the top bar, on every page, with the same way out.
+  await page.locator(`[data-testid="runtime-problem-${RUNTIME}"]`).getByText(`${LABEL[RUNTIME]} can't start.`).waitFor();
   await failed.getByRole("button", { name: /Use Symbio's own copy instead/ }).click();
   await page.locator('[data-testid="no-projects"]', { hasText: "No projects yet" }).waitFor({ timeout: 30_000 });
   assert.equal((await symbio.call("GET", "/runtime/settings")).fromComputer[RUNTIME], undefined, "back to Symbio's own");
+  await page.locator(`[data-testid="runtime-problem-${RUNTIME}"]`).waitFor({ state: "detached", timeout: 30_000 });
+  assert.deepEqual((page as any).errors, []);
+});
+
+test("an OpenCode on the computer too old for Symbio is said so, not offered; chosen before, Symbio's own takes over", { skip: RUNTIME !== "opencode" && "only OpenCode has a minimum version on the computer (1.x can't run Symbio's server)" }, async () => {
+  const root = mkdtempSync(path.join(os.tmpdir(), "sym-e2e-old-"));
+  const symbio = await startSymbio({ ...freshEnv(root), ...programOnPath(root, false, true) });
+  running.push(symbio);
+
+  // The first run says why, with no button to use it; installing Symbio's own is open below.
+  const { page } = await openPage(symbio);
+  const firstRun = page.locator('[data-testid="first-run"]');
+  await firstRun.locator('[data-testid="computer-incompatible"]', { hasText: "OpenCode 1.19.6 on this computer is too old for Symbio: it needs OpenCode 2 or newer" }).waitFor({ timeout: 15_000 });
+  assert.equal(await firstRun.getByRole("button", { name: "Use OpenCode" }).count(), 0);
+  assert.notEqual(await firstRun.locator("details.runtime-fresh").getAttribute("open"), null, "Symbio's own copy is offered open");
+  await assert.rejects(symbio.call("PUT", "/runtime/settings", { kind: "opencode", fromComputer: true }), /too old for Symbio/);
+
+  // Chosen before Symbio checked (a saved setting): it's passed over. Without a copy of its own, OpenCode
+  // counts as not installed (the first run above still says why); with one, Symbio's own runs.
+  writeFileSync(path.join(root, "home", "runtime-settings.json"), JSON.stringify({ fromComputer: { opencode: true } }));
+  await assert.rejects(symbio.call("GET", "/models?runtime=opencode"));
+  assert.equal((await symbio.call("GET", "/runtimes")).find((r: any) => r.kind === "opencode").installed, false);
+  await firstRun.locator('.runtime-card[data-runtime="opencode"]').getByRole("button", { name: /^Install/ }).click();
+  await until("Symbio's own to run", async () => {
+    await symbio.call("GET", "/models?runtime=opencode").catch(() => {});
+    const view = (await symbio.call("GET", "/runtimes")).find((r: any) => r.kind === "opencode");
+    return view.state === "running" && view.source === "symbio";
+  }, 30_000, symbio.output);
+  // Settings says so too, and the old choice can be turned off.
+  await page.goto(`${symbio.base}/#/settings/agents`);
+  const card = page.locator('#runtimes .runtime-card[data-runtime="opencode"]');
+  await card.locator('[data-testid="computer-incompatible"]', { hasText: "too old for Symbio" }).waitFor();
+  // Controlled by the saved setting: it changes once Symbio has it.
+  await card.getByRole("checkbox", { name: /Use the one on this computer/ }).click();
+  await until("the choice off", async () => (await symbio.call("GET", "/runtime/settings")).fromComputer.opencode === undefined);
   assert.deepEqual((page as any).errors, []);
 });
 

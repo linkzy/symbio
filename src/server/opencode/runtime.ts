@@ -13,7 +13,8 @@ import { EventEmitter } from "node:events";
 import { OpencodeClient, parseModel } from "./client.js";
 import { sessionUsage, type Usage } from "../costs.js";
 import type { PermissionRule } from "../guard.js";
-import { locate, NotInstalledError } from "../runtime/install.js";
+import { computerVersion, findOnPath, hasInstalledCopy, incompatibleVersion, locate, NotInstalledError } from "../runtime/install.js";
+import { loadRuntimeSettings } from "../runtime/settings.js";
 import type {
   AgentRuntime,
   BackgroundShell,
@@ -61,6 +62,18 @@ export class OpencodeRuntime extends EventEmitter<RuntimeEvents> implements Agen
 
   async start(): Promise<void> {
     if (this.state === "running" || this.state === "starting") return;
+    // The computer's copy, when chosen: its version first, so one too old is never started (locate
+    // passes over it once the version is known; Symbio's own copy runs instead, if there is one).
+    const chosen = loadRuntimeSettings().fromComputer.opencode ? findOnPath("opencode") : null;
+    if (chosen) {
+      const reason = incompatibleVersion("opencode", await computerVersion(chosen));
+      if (reason && !hasInstalledCopy("opencode")) {
+        this.lastError = reason;
+        this.setState("crashed");
+        throw new Error(reason);
+      }
+      if (reason) console.warn(`[runtime] ${reason} Starting Symbio's own copy instead.`);
+    }
     const launch = resolveOpencode();
     if (!launch) throw new NotInstalledError("opencode");
     const { command, args, shell } = launch;
@@ -92,6 +105,7 @@ export class OpencodeRuntime extends EventEmitter<RuntimeEvents> implements Agen
     proc.stdout!.on("data", remember);
     proc.stderr!.on("data", remember);
 
+    let started = false;
     proc.on("exit", (code, signal) => {
       if (this.proc !== proc) return;
       this.proc = null;
@@ -104,7 +118,9 @@ export class OpencodeRuntime extends EventEmitter<RuntimeEvents> implements Agen
       this.lastError = `opencode exited (code ${code ?? "?"}${signal ? `, ${signal}` : ""}): ${tail.slice(-5).join(" | ")}`;
       console.error(`[runtime] ${this.lastError}`);
       this.setState("crashed");
-      this.scheduleRestart();
+      // One that never got as far as answering fails the same way again: the start that's waiting
+      // reports why (below), and the next use tries again. One that ran and died comes back on its own.
+      if (started) this.scheduleRestart();
     });
 
     const client = new OpencodeClient(`http://127.0.0.1:${port}`, password);
@@ -116,12 +132,13 @@ export class OpencodeRuntime extends EventEmitter<RuntimeEvents> implements Agen
         return !!info;
       }, 60_000);
     } catch (err) {
-      this.lastError = String((err as Error).message);
+      this.lastError = startupError(String((err as Error).message), tail, command);
       this.killProc();
       this.setState("crashed");
-      throw err;
+      throw new Error(this.lastError);
     }
 
+    started = true;
     this.client = client;
     this.lastError = null;
     this.setState("running");
@@ -400,12 +417,28 @@ export function resolveOpencode(): { command: string; args: string[]; shell: boo
   const found = locate("opencode");
   if (!found) return null;
   // A .js/.mjs file runs with this Node: the end-to-end tests' stand-in OpenCode (tests/e2e).
-  if (/\.m?js$/i.test(found.entry)) return { command: process.execPath, args: [found.entry], shell: false };
+  if (/\.[cm]?js$/i.test(found.entry)) return { command: process.execPath, args: [found.entry], shell: false };
   // npm's Windows shims are batch files, which Node can only start through cmd.exe. The path is
   // fixed here (no agent input), and quoting keeps a user folder with spaces working.
   return { command: found.shell ? `"${found.entry}"` : found.entry, args: [], shell: found.shell ?? false };
 }
 
+
+/**
+ * Why OpenCode didn't start, in words a person can act on. A program that prints its help instead
+ * of starting didn't take Symbio's options: an OpenCode too old (1.x has no `serve --stdio`), or
+ * another program named opencode.
+ */
+export function startupError(message: string, output: string[], command: string): string {
+  const text = output.join("\n");
+  if (/(^|\n)\s*Options:/i.test(text) && /--help/.test(text) || /unknown (argument|option)/i.test(text)) {
+    return (
+      `The OpenCode at ${command.replace(/^"|"$/g, "")} didn't start as Symbio's server: it printed its help, so it doesn't take ` +
+      "Symbio's options. It's probably OpenCode 1.x; Symbio needs OpenCode 2 or newer (npm install -g @opencode/cli), or use Symbio's own copy."
+    );
+  }
+  return message;
+}
 
 /** Kills the server left behind by a previous run, but only if that pid is still an opencode process. */
 function killOrphan(pidFile: string) {
