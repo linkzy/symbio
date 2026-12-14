@@ -5,6 +5,8 @@ versions follow [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+## [0.48.0]
+
 - **`sym` with another program on Symbio's port** says so at once (and how to use another port, as typed in
   PowerShell on Windows). Before, a program that answered there was taken for Symbio and opened in the browser, and one
   that closed connections made `sym` wait a minute before pointing at the log. `sym` also says right away when Symbio

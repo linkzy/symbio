@@ -161,6 +161,7 @@ Collected, not sorted or promised yet.
 
 Newest first; details per version in [CHANGELOG.md](../CHANGELOG.md).
 
+- **0.48.0** — Edit, create and delete files from the browser, with `.env` values write-only (#89). An OpenCode on the computer that's too old (1.x) is refused with the reason, and Symbio uses its own; runtime problems show in a banner with a way out. Runtime installs work in a user folder with spaces, `sym` tells another program on its port apart from Symbio, and the Windows installer says plainly when it's offline.
 - **0.47.0** — Subscription allowances read live (OpenCode Go: 5-hour, weekly and monthly limits, the pace and whether a limit will be reached before it resets) and daily usage per provider or model. Budget rows say why a model isn't used.
 - **0.46.0** — Peak hours: a provider's peak hours (DeepSeek's as a preset), and a clock in a project's models to keep a model out of use during them; agents move to another model at the end of their turn and go back when the hours end.
 - **0.45.0** — An advanced budget: limits for core and for the helpers, as one limit or per provider or per model, in total and per day (a model's limit moves agents to another model instead of pausing the team). Under any budget only models Symbio can count are used: with a price and, per provider or model, a limit.
