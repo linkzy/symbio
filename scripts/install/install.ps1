@@ -393,7 +393,18 @@
     Clear-Line
     Send-Signal "failed" $version
     Write-Host ""
-    Write-Host "  Symbio couldn't be installed: $($_.Exception.Message)" -ForegroundColor Red
+    # No connection (offline, a proxy or firewall in the way) is told in words, whatever Windows' language:
+    # by the kind of error, not its (translated) text.
+    $offline = $false
+    for ($e = $_.Exception; $e; $e = $e.InnerException) {
+      if (($e -is [System.Net.WebException] -and "$($e.Status)" -in "NameResolutionFailure", "ConnectFailure", "Timeout", "ProxyNameResolutionFailure", "SendFailure") -or $e -is [System.Net.Sockets.SocketException]) { $offline = $true }
+    }
+    if ($offline) {
+      Write-Host "  Symbio couldn't be installed: this computer couldn't reach the internet ($($_.Exception.Message))" -ForegroundColor Red
+      Say "Check the connection (and a proxy or firewall, at work), then run the line again."
+    } else {
+      Write-Host "  Symbio couldn't be installed: $($_.Exception.Message)" -ForegroundColor Red
+    }
     Say "Running the line again picks up where it stopped. If it keeps failing, tell us: https://github.com/linkzy/symbio/issues"
   }
 }

@@ -119,7 +119,7 @@ if ($env:SMOKE_EXPECT_INSTALL_FAIL -eq "1") {
   # Offline: it can't work, so what matters is that it says why in words, and leaves nothing half-done.
   $said = Get-Content -Raw (Join-Path $smokeDir "installer.log") -ErrorAction SilentlyContinue
   Info ("installer said: " + (($said -split "`n" | Where-Object { $_.Trim() } | Select-Object -Last 4) -join " | "))
-  if (-not $installed -and $said -match "(?i)internet|connect|download|reach|network") { Pass "offline: the installer says why" } else { Fail "offline: the installer says why" "ok=$installed" }
+  if (-not $installed -and $said -match "couldn't reach the internet") { Pass "offline: the installer says why" } else { Fail "offline: the installer says why" "ok=$installed" }
   if (-not (Test-Path $smokeSym)) { Pass "offline: no half-installed Symbio" } else { Fail "offline: no half-installed Symbio" "$smokeSym exists" }
 } elseif ($installed) { Pass "installer" } else { Fail "installer" "see installer.log" }
 if ($env:SMOKE_VIA_NPM -ne "1" -and $env:SMOKE_EXPECT_INSTALL_FAIL -ne "1") {
@@ -127,6 +127,8 @@ if ($env:SMOKE_VIA_NPM -ne "1" -and $env:SMOKE_EXPECT_INSTALL_FAIL -ne "1") {
   if (Test-Path $nodeExe) { Pass "private Node.js ($(& $nodeExe --version))" } else { Fail "private Node.js" "$nodeExe is missing" }
   if (Test-Path $smokeSym) { Pass "launcher" } else { Fail "launcher" "$smokeSym is missing" }
 }
+# Offline nothing was installed: what an install adds isn't looked for.
+if ($env:SMOKE_EXPECT_INSTALL_FAIL -eq "1") { $env:SYMBIO_NO_PATH = "1"; $env:SYMBIO_NO_SHORTCUT = "1"; $env:SYMBIO_NO_GIT = "1" }
 if ($env:SYMBIO_NO_PATH -ne "1") {
   $userPath = [Environment]::GetEnvironmentVariable("Path", "User")
   if (($userPath -split ";") -contains (Split-Path $smokeSym)) { Pass "sym on the user PATH (new terminals)" } else { Fail "sym on the user PATH" $userPath }
