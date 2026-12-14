@@ -155,6 +155,10 @@ if ($env:SMOKE_EXPECT_INSTALL_FAIL -ne "1" -and ($script:smokeFails -eq 0 -or (T
     # Another program has the port: sym must say so (and not take it for a Symbio already running).
     $said = (Get-Content (Join-Path $smokeDir "start.log") -Raw -ErrorAction SilentlyContinue)
     if ($said -match "(?i)port $($env:SYMBIO_PORT).*(in use|busy|another program|taken)") { Pass "port taken: sym says so" } else { Fail "port taken: sym says so" (($said -split "`n" | Select-Object -Last 4) -join " | ") }
+    # Then do what it suggests: start on another port.
+    $env:SYMBIO_PORT = "4398"
+    $script:smokeBase = "http://127.0.0.1:$($env:SYMBIO_PORT)/api"
+    Start-Symbio
   }
   $script:smokeToken = ""
   $locked = Invoke-Api GET "/runtime"
