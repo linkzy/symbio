@@ -73,3 +73,12 @@ test("GitHub Copilot CLI's own tools read in plain words too", () => {
   assert.deepEqual(one("symbio_send_message", { to: "core", message: "Done" }), ["Message to core"]);
 });
 
+
+test("loading a skill reads as such, on each runtime (as verified live)", () => {
+  const one = (name: string, input: object) => stepLabels(name, input)[0].label;
+  assert.equal(one("skill", { id: "glossary" }), "Loaded the glossary skill", "OpenCode");
+  assert.equal(one("skill", { skill: "review" }), "Loaded the review skill", "Copilot");
+  assert.equal(one("Skill", { skill: "symbio:handoff" }), "Loaded the handoff skill", "Claude Code");
+  assert.equal(one("shell", { command: "Get-Content 'C:\\Users\\me\\symbio\\skills\\glossary\\SKILL.md'" }), "Loaded the glossary skill", "Codex");
+  assert.notEqual(one("write", { path: "skills/new/SKILL.md" }), "Loaded the new skill", "writing one isn't loading it");
+});

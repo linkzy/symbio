@@ -61,10 +61,23 @@ function looseArgs(text: string): Record<string, unknown> {
   return out;
 }
 
+/**
+ * The skill a step loads (the server's skillLoaded): the runtimes' skill tool ({id}, {skill},
+ * "symbio:<name>"), or Codex reading a skill's SKILL.md.
+ */
+export function loadedSkill(tool: string, i: Record<string, unknown>): string | null {
+  if (tool === "skill") return s(i.id ?? i.skill ?? i.name).replace(/^symbio:/, "") || null;
+  if (!["shell", "bash", "powershell", "read", "view"].includes(tool)) return null;
+  const text = Object.values(i).filter((v) => typeof v === "string").join("\n");
+  return /[\\/]([\w.-]+)[\\/]SKILL\.md\b/i.exec(text)?.[1] ?? null;
+}
+
 function toolLabel(name: string, i: Record<string, unknown>): StepLabel {
   const task = s(i.task_id).toUpperCase();
   // Claude Code's tools are capitalized (Bash, Read, Edit…); Symbio's and the other runtimes' aren't.
   const tool = /^[A-Z]/.test(name) ? name.toLowerCase() : name;
+  const skill = loadedSkill(tool, i);
+  if (skill) return { label: t("steps.loadedSkill", { name: skill }), weight: 2 };
   switch (tool) {
     // The team
     case "send_message":

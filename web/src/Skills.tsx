@@ -3,7 +3,7 @@ import { AnimatePresence } from "motion/react";
 import { BookOpen, Download, Plus, Sparkles, Trash2 } from "lucide-react";
 import { api, type Agent, type Project, type SkillInfo } from "./api";
 import { Md } from "./files";
-import { Dialog } from "./ui";
+import { Dialog, timeAgo } from "./ui";
 import { useI18n, type MessageKey } from "./i18n";
 
 // Skills (server: skills.ts): packaged methods agents load when a task calls for one. Settings has
@@ -299,7 +299,23 @@ const CATEGORY_LABEL: Record<string, MessageKey> = {
   other: "agents.skills.category.other",
 };
 
-export function SkillChecklist({ skills, chosen, onChange, disabled }: { skills: SkillInfo[]; chosen: string[]; onChange: (next: string[]) => void; disabled?: boolean }) {
+export function SkillChecklist({
+  skills,
+  chosen,
+  onChange,
+  disabled,
+  used,
+  uses,
+}: {
+  skills: SkillInfo[];
+  chosen: string[];
+  onChange: (next: string[]) => void;
+  disabled?: boolean;
+  /** An agent's: the skills it loaded in its session, and when last. */
+  used?: Record<string, { count: number; last: number }> | null;
+  /** The project's: how many times the team loaded each. */
+  uses?: Record<string, number>;
+}) {
   const { t } = useI18n();
   const order = (s: SkillInfo) => CATEGORY_ORDER.indexOf(s.category) + (CATEGORY_ORDER.includes(s.category) ? 0 : 99);
   const sorted = [...skills].sort((a, b) => order(a) - order(b) || a.name.localeCompare(b.name));
@@ -317,6 +333,16 @@ export function SkillChecklist({ skills, chosen, onChange, disabled }: { skills:
           />
           <span>
             <strong>{s.name}</strong>
+            {used?.[s.name] && (
+              <span className="tag green skill-used" data-testid="skill-used" title={t("agents.skills.usedTimes", { n: used[s.name].count })}>
+                {t("agents.skills.usedAgo", { ago: timeAgo(used[s.name].last) })}
+              </span>
+            )}
+            {uses?.[s.name] ? (
+              <span className="tag skill-uses" data-testid="skill-uses">
+                {t("agents.skills.loadedTimes", { n: uses[s.name] })}
+              </span>
+            ) : null}
             <span className="hint" title={s.description}>{s.description}</span>
           </span>
         </label>
@@ -365,7 +391,7 @@ export function ProjectSkillsSection({ project, onChanged }: { project: Project;
       <div className="section-body">
         <div className="field">
           <span>{t("agents.skills.coreSkills")}</span>
-          <SkillChecklist skills={library} chosen={core} onChange={setCore} />
+          <SkillChecklist skills={library} chosen={core} onChange={setCore} uses={project.skillUses} />
         </div>
         <div className="field">
           <span>{t("agents.skills.helperSkills")}</span>
@@ -373,7 +399,7 @@ export function ProjectSkillsSection({ project, onChanged }: { project: Project;
             <input type="checkbox" checked={helpers === null} onChange={(e) => setHelpers(e.target.checked ? null : [...names])} />
             {t("agents.skills.anySkill")}
           </label>
-          {helpers !== null && <SkillChecklist skills={library} chosen={helpers} onChange={setHelpers} />}
+          {helpers !== null && <SkillChecklist skills={library} chosen={helpers} onChange={setHelpers} uses={project.skillUses} />}
         </div>
         {dirty && (
           <div className="row" style={{ justifyContent: "flex-end", gap: 6 }}>
@@ -395,7 +421,10 @@ export function AgentSkills({ project, agent }: { project: Project; agent: Agent
   const { t } = useI18n();
   const [open, setOpen] = useState(false);
   const skills = agent.role === "coordinator" ? (project.coreSkills ?? DEFAULT_CORE) : (agent.skills ?? []);
-  const label = skills.length ? t(skills.length === 1 ? "agents.skills.countOne" : "agents.skills.countMany", { n: skills.length }) : t("agents.skills.noneShort");
+  const used = Object.keys(agent.skillsUsed ?? {}).length;
+  const label =
+    (skills.length ? t(skills.length === 1 ? "agents.skills.countOne" : "agents.skills.countMany", { n: skills.length }) : t("agents.skills.noneShort")) +
+    (used ? ` · ${t("agents.skills.usedCount", { n: used })}` : "");
   return (
     <>
       {" · "}
@@ -419,7 +448,7 @@ function AgentSkillsDialog({ project, agent, onClose }: { project: Project; agen
     const mine = project.coreSkills ?? DEFAULT_CORE;
     return (
       <Dialog title={t("agents.skills.coreSkills")} subtitle={t("agents.skills.coreSubtitle")} onClose={onClose}>
-        <SkillChecklist skills={(data?.skills ?? []).filter((s) => mine.includes(s.name))} chosen={mine} onChange={() => {}} disabled />
+        <SkillChecklist skills={(data?.skills ?? []).filter((s) => mine.includes(s.name))} chosen={mine} onChange={() => {}} disabled used={agent.skillsUsed} />
       </Dialog>
     );
   }
@@ -451,7 +480,7 @@ function AgentSkillsDialog({ project, agent, onClose }: { project: Project; agen
         </>
       }
     >
-      <SkillChecklist skills={data?.skills ?? []} chosen={chosen} onChange={setChosen} />
+      <SkillChecklist skills={data?.skills ?? []} chosen={chosen} onChange={setChosen} used={agent.skillsUsed} />
     </Dialog>
   );
 }

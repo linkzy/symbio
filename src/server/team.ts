@@ -44,7 +44,7 @@ import { Usage } from "./team/usage.js";
 import { Watchdog } from "./team/watchdog.js";
 import { handoffRequest, Switches, type SwitchOptions } from "./team/switch.js";
 import { Sessions } from "./team/sessions.js";
-import { createSkill, DEFAULT_CORE_SKILLS, listSkills, QUESTION_STYLE_SKILLS, SKILL_CATEGORIES, type QuestionStyle } from "./skills.js";
+import { createSkill, DEFAULT_CORE_SKILLS, listSkills, QUESTION_STYLE_SKILLS, SKILL_CATEGORIES, skillLoaded, type QuestionStyle } from "./skills.js";
 import { TaskFlow } from "./team/tasks.js";
 import { Verifier } from "./team/verify.js";
 import { normalizeChecks, type Check } from "./checks.js";
@@ -84,6 +84,8 @@ const STREAMED = new Set([
 
 // OpenCode's built-in interactive question tool (answered through session forms).
 const QUESTION_TOOLS = new Set(["question"]);
+/** Tool calls under way, by call id: the tool's name (OpenCode gives it only when the call starts) and the skill it loads. */
+const toolCalls = new Map<string, { name?: string; skill?: string | null }>();
 
 /** Helpers counted against Project.maxHelpers: not stopped, and not one-off reviewers. */
 export function activeHelpers(project: Project): Agent[] {
@@ -1867,7 +1869,19 @@ export class Team implements TeamCore {
       }
     } else if (e.type === "session.inbox.delivered" || e.type === "session.inbox.cancelled") {
       this.inbox.get(agent.id)?.delete(e.data?.inboxID);
-    } else if (e.type === "session.tool.input.started" && QUESTION_TOOLS.has(e.data?.name)) {
+    }
+    // Skills an agent loads: counted when the call succeeds (team-wide and in its session).
+    if (e.data?.id && (e.type === "session.tool.input.started" || e.type === "session.tool.called")) {
+      const call = toolCalls.get(e.data.id) ?? {};
+      call.name = e.data.name ?? call.name;
+      if (e.type === "session.tool.called") call.skill = skillLoaded(call.name, e.data.input);
+      toolCalls.set(e.data.id, call);
+    } else if (e.data?.id && /^session\.tool\.(success|failed|error)$/.test(e.type)) {
+      const call = toolCalls.get(e.data.id);
+      toolCalls.delete(e.data.id);
+      if (call?.skill && e.type === "session.tool.success") void this.skillUsed(project, agent, call.skill);
+    }
+    if (e.type === "session.tool.input.started" && QUESTION_TOOLS.has(e.data?.name)) {
       // OpenCode's interactive question: the agent waits for the human, which is not a hang.
       this.pendingQuestion.set(agent.id, e.data.id);
       this.setStatus(project, agent, "waiting");
@@ -1915,6 +1929,17 @@ export class Team implements TeamCore {
   forgetSession(agent: Agent) {
     this.inbox.delete(agent.id);
     this.pendingQuestion.delete(agent.id);
+  }
+
+  /** An agent loaded a skill (one of the library's): counted in its session and over the project's life. */
+  private async skillUsed(project: Project, agent: Agent, skill: string) {
+    if (!listSkills().some((s) => s.name === skill)) return;
+    const mine = agent.skillsUsed ?? {};
+    mine[skill] = { count: (mine[skill]?.count ?? 0) + 1, last: Date.now() };
+    agent.skillsUsed = mine;
+    project.skillUses = { ...(project.skillUses ?? {}), [skill]: (project.skillUses?.[skill] ?? 0) + 1 };
+    await this.store.update(project);
+    bus.publish({ type: "project.updated", projectId: project.id });
   }
 
   /** How big an agent's conversation is now (kept on the agent, saved with its next change). */

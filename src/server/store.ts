@@ -72,6 +72,8 @@ export interface Agent {
   usageSeen?: NonNullable<Agent["usage"]>;
   /** Its skills (names from the library, skills.ts); unset: core gets the project's, a helper none. */
   skills?: string[];
+  /** The skills it loaded in its current session: how many times, and when last (team.ts, from the runtime's tool calls). */
+  skillsUsed?: Record<string, { count: number; last: number }> | null;
   /** Who set a helper's skills: core can't change the ones the human set. */
   skillsBy?: "human" | "coordinator";
   /**
@@ -240,6 +242,8 @@ export interface Project {
   requireReviewer?: boolean;
   /** At most this many helpers at a time (not counting one-off reviewers); unset: no limit. The human sets it to spend less. */
   maxHelpers?: number;
+  /** How many times the team's agents loaded each skill, over the project's life. */
+  skillUses?: Record<string, number>;
   /** Pull requests the team opened, whose checks Symbio watches (team/pull-requests.ts). Newest last. */
   pullRequests?: PullRequestWatch[];
   /** Agent-facing Symbio updates (updates.ts) the coordinator has been told about. */

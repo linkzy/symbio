@@ -172,6 +172,13 @@ being merged (unless core forces the merge).
   between turns (from `wake` before its next prompt, or at the next check once idle), remembering
   `agent.peakFrom`, and brings it back when the hours end; a pinned one (or one with nothing else) is
   held (`budgetHeld`) and finishes its current turn. Every agent's brief lists the avoided models.
+- **Skills used** (`Agent.skillsUsed`, per session; `Project.skillUses`, over the project's life): Symbio
+  counts a skill as used when an agent's call that loads it succeeds. Each runtime loads skills its own
+  way (verified live): OpenCode's and Copilot's `skill` tool, Claude Code's `Skill` (`symbio:<name>`), and
+  Codex reading the skill's `SKILL.md` with a command (`skillLoaded` in `skills.ts`). The chat shows it as
+  its own step ("Loaded the glossary skill"), the agent's skills chip says how many it used ("4 skills ·
+  2 used") and its dialog marks them, and Project settings → Skills shows how many times the team
+  loaded each.
 - **Small models** (the feather in a project's models: `Project.smallModels`; a local provider's,
   such as Ollama or LM Studio, start marked): when some of the helpers' models are small, core's
   brief (point 3) has it plan small tasks for them (one change in one place, a short *Done when*,

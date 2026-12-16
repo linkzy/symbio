@@ -76,13 +76,13 @@ between the plan and the merged work, without giving up the plan you approve.
 2. ✅ **Codex as an agent runtime.** ([#75](https://github.com/linkzy/symbio/issues/75)) Done in 0.41.0: OpenAI's agent CLI, through
    `codex app-server` (the protocol VS Code's Codex extension uses), behind `AgentRuntime`: people with ChatGPT or an
    OpenAI API key can use Symbio without switching tools.
-3. **Which skills were used.** ([#63](https://github.com/linkzy/symbio/issues/63)) Loading a skill shows as a step in
+3. ✅ **Which skills were used.** ([#63](https://github.com/linkzy/symbio/issues/63)) Done, unreleased: Loading a skill shows as a step in
    the chat, and each agent's skills chip says which it used, so you can see whether skills pay off.
 4. ✅ **Task priorities.** ([#4](https://github.com/linkzy/symbio/issues/4)) Done, unreleased: a priority on each task in the plan (e.g. urgent, high, normal, low), shown
    on the Kanban cards and used to sort columns. core sets it when it plans or adds tasks and can
    change it (its plan tools take it), the human can change it on the board, and core is told when
    the human does, so it picks up urgent work first. Helpers see it with their task.
-5. **Model fallback that fits the conversation.** ([#38](https://github.com/linkzy/symbio/issues/38)) Retry the same model on network errors
+5. ✅ **Model fallback that fits the conversation.** ([#38](https://github.com/linkzy/symbio/issues/38)) Done, unreleased: Retry the same model on network errors
    before switching; prefer models whose context holds the conversation; when none does, ask the human
    (continue in a fresh session from a handoff note, go back to the original model, or pick another).
 6. **Create a project from a git repository.** ([#11](https://github.com/linkzy/symbio/issues/11)) In the New project dialog, an option to clone a

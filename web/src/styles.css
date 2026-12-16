@@ -421,6 +421,7 @@ input[type="checkbox"], input[type="radio"] { accent-color: var(--accent); margi
 .issue-row { display: flex; align-items: center; gap: 8px; padding: 7px 6px; border-radius: var(--r-sm); cursor: pointer; min-width: 0; }
 .issue-row:hover { background: var(--surface-hover); }
 .issue-row.on { background: var(--blue-soft); }
+.skill-check .skill-used, .skill-check .skill-uses { margin-left: 6px; font-weight: 400; }
 .priority-tag { gap: 2px; }
 .priority-tag.p-urgent { color: var(--red); background: color-mix(in srgb, var(--red) 14%, transparent); }
 .priority-tag.p-high { color: var(--amber); background: color-mix(in srgb, var(--amber) 14%, transparent); }

@@ -309,6 +309,9 @@ class FakeQuery {
         const args = m[2] ? JSON.parse(m[2]) : {};
         return this.toolCall(`mcp__symbio__${m[1]}`, args, () => this.callSymbio(m[1], args));
       }
+      // "@name loadskill <skill>": Claude Code's Skill tool, on Symbio's plugin (verified, docs/claude-api.md).
+      case "loadskill":
+        return this.toolCall("Skill", { skill: `symbio:${step.rest}` }, async () => ({ text: `Launching skill: symbio:${step.rest}` }));
       case "shell":
         return this.toolCall("Bash", { command: step.rest, description: "Run a command" }, async () => {
           try {

@@ -153,7 +153,9 @@ with `.claude-plugin/plugin.json` and `skills/<name>` (links to each skill's fol
 follows them). They're then `symbio:<name>`, and `skills: ["symbio:review", …]` limits what the
 model is offered to those (Claude Code's built-in skills and the human's own are hidden: "the only
 skill I can see is symbio:zebra-facts"). It's a filter, not a sandbox: the files stay readable. A
-plugin manifest pointing at other folders (`"skills": ["C:/…"]`) loaded nothing.
+plugin manifest pointing at other folders (`"skills": ["C:/…"]`) loaded nothing. In a real turn the
+model loads one with the `Skill` tool, input `{skill: "symbio:<name>"}`, result `Launching skill:
+symbio:<name>` (verified); Symbio counts it as used.
 
 ## Co-author lines in commits
 

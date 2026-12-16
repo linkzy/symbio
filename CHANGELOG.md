@@ -21,6 +21,15 @@ versions follow [Semantic Versioning](https://semver.org/).
   marks the small ones (local providers' start marked): core plans smaller, narrower tasks for helpers on them, with the
   context in the description, and keeps the planning on its own model; a helper on one asks for a split instead of
   pushing on.
+- **Model fallback that fits the conversation** ([#38](https://github.com/linkzy/symbio/issues/38)). A model that can't
+  be reached (a network error) is tried again a few times before the agent switches. The model it switches to must hold
+  the conversation (its context window, as the runtime lists it or as seen in use); when a provider says the
+  conversation exceeds the model's context, the agent moves to one known to hold more. When none does, you choose in
+  Needs you: continue in a fresh session from a handoff note, wait for the model, or switch to another.
+- **Which skills were used** ([#63](https://github.com/linkzy/symbio/issues/63)). Loading a skill shows as its own step
+  in the chat ("Loaded the glossary skill"), the agent's skills chip says how many it used ("4 skills · 2 used") and its
+  dialog marks them, and Project settings → Skills shows how many times the team loaded each. Verified on all four
+  runtimes.
 - **Task priorities** ([#4](https://github.com/linkzy/symbio/issues/4)). Each task can be urgent, high, normal or low.
   core sets it when it plans and can change it; the board marks the tasks that aren't normal and puts the most urgent
   first in each column. Change one in the task's drawer and core is told (woken when it became urgent or high, to pick

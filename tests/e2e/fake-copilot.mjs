@@ -342,6 +342,9 @@ async function runStep(state, step, ctl) {
         toolTitle: name,
       });
     }
+    // "@name loadskill <skill>": Copilot's skill tool, as a real turn calls it (verified, docs/copilot-api.md).
+    case "loadskill":
+      return toolCall(state, "skill", { skill: step.rest }, null, async () => ({ text: `Skill "${step.rest}" loaded successfully. Follow the instructions in the skill context.` }));
     case "shell":
       return toolCall(state, "powershell", { command: step.rest, description: "Run a command" }, { kind: "shell", fullCommandText: step.rest, shellType: "powershell" }, async () => {
         try {

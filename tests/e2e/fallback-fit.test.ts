@@ -50,7 +50,10 @@ test("when no model holds the conversation, the human chooses in Needs you: a fr
 
   const { page } = await openPage(symbio);
   await page.goto(`${symbio.base}/#/p/${project.id}`);
-  await page.locator(".needs-you").click();
+  // Its own banner (not "every allowed model failed"), which opens Needs you.
+  await page.locator('[data-testid="too-large-banner"]', { hasText: "huge can't continue" }).waitFor();
+  assert.equal(await page.getByText("every allowed model failed").count(), 0);
+  await page.locator('[data-testid="too-large-banner"] button', { hasText: "Choose how it goes on" }).click();
   const item = page.locator(".inbox-item", { hasText: "Conversation doesn't fit" });
   await item.locator(".inbox-reason", { hasText: "no longer fits" }).waitFor();
   assert.equal(await item.getByRole("button", { name: /^Wait for/ }).count(), 0, "waiting wouldn't make it fit");
@@ -62,5 +65,6 @@ test("when no model holds the conversation, the human chooses in Needs you: a fr
   assert.equal(after.problem, null);
   await until("it to be told", async () => /the human had you continue in this fresh session/.test(await said(project.id, after.id)));
   await item.waitFor({ state: "detached" });
+  await page.locator('[data-testid="too-large-banner"]').waitFor({ state: "detached" });
   assert.deepEqual((page as any).errors, []);
 });

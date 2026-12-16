@@ -422,6 +422,13 @@ export const AGENT_UPDATES: AgentUpdate[] = [
       "A helper is told when the human changes a file in its own copy.",
   },
   {
+    id: "2026-12-16-fallback-fits",
+    text:
+      "Model fallback: a model that can't be reached is tried again a few times before you're switched, and the model " +
+      "you're switched to must hold your conversation. When none does, the human chooses how you go on (a fresh session " +
+      "from your handoff, waiting for the model, or another model), and you're told.",
+  },
+  {
     id: "2026-12-16-task-priorities",
     text:
       "Task priorities: a task can be urgent, high, normal (the default) or low. Set it with priority in submit_plan or " +

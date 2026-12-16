@@ -100,6 +100,7 @@ export class Sessions {
     agent.usage = emptyUsage();
     agent.usageSeen = emptyUsage();
     agent.context = null;
+    agent.skillsUsed = null;
     // A fresh conversation fits again: nothing left for the human to choose (team/fallback.ts).
     if (agent.tooLarge) {
       agent.tooLarge = null;

@@ -112,7 +112,9 @@
   pushes to, or paste a link to a GitHub issue or an Azure DevOps work item: core gets its text and
   comments as the brief, and the pull request closes it.
 - **Resilient.** A supervisor restarts the agent runtime if it crashes, a watchdog unsticks hung agents, and
-  when a model fails (quota, outage) the agent switches to the next allowed model and carries on. Want
+  when a model fails (quota, outage) the agent switches to the next allowed model whose context holds its
+  conversation and carries on (a provider that can't be reached is tried again first; when no model holds
+  the conversation, you choose: a fresh session, waiting, or another model). Want
   an agent to stay on its model (say, to see how that model does)? Pin it in its chat: it then waits and
   retries that model instead.
 - **Long-running teams stay healthy.** Agents continue in a fresh session with a handoff note

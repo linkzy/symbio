@@ -301,6 +301,13 @@ async function runStep(t, turn, step, ctl) {
       save(t);
       return;
     }
+    // "@name loadskill <skill>": Codex has no skill tool; it reads the skill's SKILL.md with a command (verified, docs/codex-api.md).
+    case "loadskill": {
+      const file = path.join(skillRoots.find((d) => existsSync(path.join(d, step.rest, "SKILL.md"))) ?? "skills", step.rest, "SKILL.md");
+      const command = process.platform === "win32" ? `"C:\\Program Files\\PowerShell\\7\\pwsh.exe" -NoProfile -Command 'Get-Content ''${file}'''` : `/bin/bash -lc 'cat ${file}'`;
+      const item = { type: "commandExecution", id: `exec-${randomUUID()}`, command, cwd: t.cwd, status: "inProgress", aggregatedOutput: null, exitCode: null };
+      return itemStep(t, turn, item, "item/commandExecution/requestApproval", async () => ({ status: "completed", exitCode: 0, aggregatedOutput: existsSync(file) ? readFileSync(file, "utf8") : "" }));
+    }
     case "shell": {
       const shell = process.platform === "win32" ? `"C:\\Program Files\\PowerShell\\7\\pwsh.exe" -NoProfile -Command '${step.rest.replace(/'/g, "''")}'` : `/bin/bash -lc '${step.rest.replace(/'/g, "'\\''")}'`;
       const item = { type: "commandExecution", id: `exec-${randomUUID()}`, command: shell, cwd: t.cwd, status: "inProgress", aggregatedOutput: null, exitCode: null };

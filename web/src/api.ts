@@ -24,6 +24,8 @@ export interface Agent {
   reviewer?: { taskId: string; of: string; by: "coordinator" | "required"; done?: boolean };
   /** Pinned and waiting for its model: when the next retry is. */
   modelWait?: { until: number; attempt: number; since: number; error: string } | null;
+  /** The skills it loaded in its current session: how many times, and when last. */
+  skillsUsed?: Record<string, { count: number; last: number }> | null;
   /** Its conversation fits no model it may use: the human chooses (Needs you). */
   tooLarge?: { from: string; tokens: number | null; why: string; at: number; canWait: boolean } | null;
   status: AgentStatus;
@@ -351,6 +353,8 @@ export interface Project {
   avoidPeak?: string[];
   smallModels?: string[];
   pullRequests?: PullRequestWatch[];
+  /** How many times the team loaded each skill, over the project's life. */
+  skillUses?: Record<string, number>;
   peakNow?: string[];
   budgetState?: { day: string; pausedFor?: string; blocked?: Partial<Record<BudgetSide, string[]>> };
   /** Every reported task gets a reviewer before core sees it. */

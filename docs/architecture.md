@@ -99,7 +99,7 @@ Browser UI (React)  ⇄  Symbio server (Node, Hono)  ⇄  opencode serve (OpenCo
 | `team/machine-watch.ts` | The load guard's side of the team: telling the human and core about an overloaded machine, delivering held messages after, and who started each program |
 | `team/watchdog.ts` | Hung agents interrupted and told why, OpenCode restarted before its memory makes it crash, interrupted agents woken after a restart |
 | `team/switch.ts` | Moving a project to another runtime: progress (the `runtime.switch` event), the handoff request |
-| `team/fallback.ts` | Failing providers: switch to the next allowed model (or, for a pinned agent, wait and retry its own), a fresh session when the conversation is too large, resuming stuck agents |
+| `team/fallback.ts` | Failing providers: a model that can't be reached tried again first; switch to the next allowed model whose context holds the conversation (or, for a pinned agent, wait and retry its own); the human's choice when none does; a fresh session when the request is too large to send; resuming stuck agents |
 | `team/review.ts` | The human's review of finished tasks (`reviewBy`): the gate on done, approve, send back |
 | `team/verify.ts` | Between a helper's report and core: the project's checks (on reports and before merges) and reviewers (one-off helpers, by core's request or on every task); what fails goes back to the helper |
 | `team/questions.ts` | The team's open questions for the human: asking (repeats refused; in a project that lets core decide, a decision to keep or change), answering several at once, setting aside; briefings (answered together, written as the feature's spec) |
@@ -215,6 +215,17 @@ bar), from the same pieces.
   every allowed model except the core-only ones) and is told why. Retries count: four failed retries, or two
   when they timed out (each timeout already costs minutes of waiting). If every allowed model failed recently,
   the agent stops with a visible problem; adding a model resumes it.
+  **A model that can't be reached** (a network error: `ENOTFOUND`, `ECONNRESET`, `fetch failed`…) usually
+  comes back: the agent waits and tries it again (10 s, 30 s, 1 minute; `Agent.modelWait`) before switching.
+  **The next model must hold the conversation:** its context window (OpenCode's `limit.context`, Copilot's
+  `capabilities.limits`, or the window a runtime reported while an agent used it: Claude Code and Codex
+  don't list them) must take the conversation's size (`Agent.context`) with room for a reply; models known
+  to be too small are skipped, unknown ones come after the known ones. When the provider says the
+  conversation exceeds the model's context (`[400003] Input tokens exceed…`, `context_length_exceeded`…),
+  the agent moves to a model known to hold more. When no model holds it, the agent waits for **the
+  human's choice** in *Needs you* (`Agent.tooLarge`, `POST …/agents/:id/too-large`): continue in a fresh
+  session from a handoff note, wait for the model (pinning the agent to it; offered only when that model
+  failed for another reason), or switch to another model. "Retry now" leaves those agents alone.
   **Pinned agents** (`Agent.modelPinned`: the pin in an agent's chat, or core's `spawn_agent pin_model` /
   `pin_model`) never switch: they wait and retry the same model (15 s, 30 s, 1, 2, 5, then every 10 minutes;
   `Agent.modelWait`, rescheduled after a restart), with the human told once after an hour. Errors waiting

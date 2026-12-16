@@ -234,6 +234,9 @@ async function runStep(session, step, ctl) {
         return { ...result, metadata: { toolCalls: [{ tool: `symbio.${name}`, status: result.error ? "error" : "completed", input: args }], truncated: false } };
       });
     }
+    // "@name loadskill <skill>": OpenCode's skill tool, as a real turn calls it (verified, docs/opencode-api.md).
+    case "loadskill":
+      return toolStep(session, "skill", { id: step.rest }, async () => ({ text: `<skill_content name="${step.rest}">\n# Skill: ${step.rest}\n</skill_content>` }));
     case "shell":
       return toolStep(session, "shell", { command: step.rest }, async () => {
         if (denied(session, "shell", step.rest)) return { error: "Permission denied: shell" };

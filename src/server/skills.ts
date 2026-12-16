@@ -264,6 +264,24 @@ export async function removeSkill(name: string): Promise<void> {
 }
 
 /** The skills Symbio gives core in a new project. */
+/**
+ * The skill a tool call loads, if it does (verified live, docs/*-api.md): OpenCode's and Copilot's
+ * `skill` tool ({id} / {skill}), Claude Code's `Skill` ({skill: "symbio:<name>"}); Codex has no
+ * skill tool and reads the skill's SKILL.md (a shell command or a read).
+ */
+export function skillLoaded(tool: string | undefined, input: unknown): string | null {
+  const i = (input && typeof input === "object" ? input : {}) as Record<string, unknown>;
+  if ((tool ?? "").toLowerCase() === "skill") {
+    const name = String(i.id ?? i.skill ?? i.name ?? "").trim().replace(/^symbio:/, "");
+    return name || null;
+  }
+  // Reading a skill, not writing one (create_skill, an edit).
+  if (!["shell", "bash", "powershell", "read", "view"].includes((tool ?? "").toLowerCase())) return null;
+  const text = typeof input === "string" ? input : Object.values(i).filter((v) => typeof v === "string").join("\n");
+  const m = /[\\/]([\w.-]+)[\\/]SKILL\.md\b/i.exec(text);
+  return m ? m[1] : null;
+}
+
 export const DEFAULT_CORE_SKILLS = ["briefing", "glossary", "handoff", "review"];
 
 /** How core questions the human about a feature (Project.questionStyle): the skill it uses for it. */

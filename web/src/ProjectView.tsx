@@ -144,7 +144,9 @@ export function ProjectView({ projectId }: { projectId: string }) {
   const activeAgents = project.agents.filter((a) => a.status !== "stopped").sort((x, y) => rank(x) - rank(y));
   const stopped = project.agents.filter((a) => a.status === "stopped");
   // Pinned agents waiting for their model have their own notice (in their chat); the rest can't continue.
-  const stuck = activeAgents.filter((a) => a.problem && !waitsForPinnedModel(a));
+  const stuck = activeAgents.filter((a) => a.problem && !waitsForPinnedModel(a) && !a.tooLarge);
+  // Their conversation fits no model: the human chooses how they go on (Needs you).
+  const outgrown = activeAgents.filter((a) => a.tooLarge);
   const nameOf = (id: string | null) => (id === null ? "core" : (project.agents.find((a) => a.id === id)?.name ?? "?"));
   const done = plan?.tasks.filter((t) => t.status === "done").length ?? 0;
 
@@ -334,6 +336,17 @@ export function ProjectView({ projectId }: { projectId: string }) {
           </button>
         </div>
       )}
+      {outgrown.length > 0 && (
+        <div className="banner red" data-testid="too-large-banner">
+          <CircleAlert size={15} />
+          <div className="grow ellipsis" title={outgrown[0].problem ?? ""}>
+            <strong>{outgrown.map((a) => a.name).join(", ")} {t("project.stuck.title")}</strong> <span className="muted">{t("project.tooLarge.subtitle")}</span>
+          </div>
+          <button className="btn primary sm" onClick={() => setInboxOpen(true)}>
+            {t("project.tooLarge.choose")}
+          </button>
+        </div>
+      )}
       {stuck.length > 0 && (
         <div className="banner red">
           <CircleAlert size={15} />
@@ -454,7 +467,7 @@ export function ProjectView({ projectId }: { projectId: string }) {
         <nav className="wb-activity" aria-label={t("project.wb.views")}>
           <button className={`wb-activity-item ${sideView === "team" ? "active" : ""}`} onClick={() => side("team")} title={t("project.team")} aria-label={t("project.team")} aria-pressed={sideView === "team"}>
             <Users size={20} />
-            {stuck.length > 0 && <span className="wb-activity-badge red" />}
+            {stuck.length + outgrown.length > 0 && <span className="wb-activity-badge red" />}
           </button>
           <button className={`wb-activity-item ${sideView === "explorer" ? "active" : ""}`} onClick={() => side("explorer")} title={t("project.tab.explorer")} aria-label={t("project.tab.explorer")} aria-pressed={sideView === "explorer"}>
             <FolderTree size={20} />

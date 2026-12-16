@@ -134,6 +134,8 @@ may not work: the card then offers Symbio's own copy.
 thread turns off the ones it wasn't given in its `config` (`skills: { config: [{ name, enabled:
 false }] }`): asked to list its skills, a thread given only `review` answered "review". Codex's own
 (`imagegen`, `skill-creator`…) and the human's (`~/.agents/skills`) are turned off the same way.
+Codex has no skill tool: asked to load one, the model reads its `SKILL.md` with a command
+(`Get-Content '<skill folder>\<name>\SKILL.md'`, verified), which Symbio counts as using the skill.
 
 ## Changes
 

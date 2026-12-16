@@ -99,8 +99,10 @@ Verified on 2.1.4 (the free models of a fresh install; contract test):
   What a session may load is filtered by its permission rules: skills whose
   `{action: "skill", resource: <id>}` evaluates to deny are left out, and the **last matching rule
   wins** (read in the code: `Permission.evaluate` is a `findLast`), so Symbio sends *deny `*`*, then
-  *allow* each of the agent's skills (`skillRules`). Not yet seen in a real turn (the free models
-  were rate-limited when this was checked).
+  *allow* each of the agent's skills (`skillRules`). In a real turn (verified 2.1.4, a free model) the
+  model loads one with the `skill` tool: `session.tool.input.started` has `name: "skill"`, and
+  `session.tool.called` only the input, `{id: "<skill>"}` (no name: Symbio keeps it from the start
+  event); the result is the skill as `<skill_content name="…">`.
 - `GET /api/model` gives each model its context window as `limit.context` (tokens; checked by the
   contract test), which Symbio uses for the conversation's size shown in each chat.
 - **Each step's tokens** come in `session.step.ended` (`tokens: {input, output, reasoning, cache:
