@@ -187,12 +187,16 @@ export class RemoteOps {
     );
   }
 
-  /** Symbio's own read of a connection's API (watching a pull request's checks): no approval, not logged. */
-  async read(project: Project, connectionId: string, kind: "github_api" | "azure_devops_api", apiPath: string): Promise<any> {
+  /**
+   * Symbio's own read of a connection's API (a pull request's checks, an issue): no approval, not
+   * logged. With a query, it's sent by POST (Azure DevOps' work item queries), still reading only.
+   */
+  async read(project: Project, connectionId: string, kind: "github_api" | "azure_devops_api", apiPath: string, query?: unknown): Promise<any> {
     const { conn } = this.resolve(project, connectionId, kind);
+    const method = query === undefined ? "GET" : "POST";
     return kind === "github_api"
-      ? this.connections.githubRequest(conn as GithubConnection, "GET", apiPath)
-      : this.connections.azureRequest(conn as AzureConnection, "GET", apiPath);
+      ? this.connections.githubRequest(conn as GithubConnection, method, apiPath, query)
+      : this.connections.azureRequest(conn as AzureConnection, method, apiPath, query);
   }
 
   async list(project: Project): Promise<Approval[]> {

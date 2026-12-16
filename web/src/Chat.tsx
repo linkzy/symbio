@@ -5,6 +5,7 @@ import { AnimatePresence, motion } from "motion/react";
 import { ArrowUp, Brain, Check, CircleAlert, CircleStop, Folder, FolderInput, GitBranch, Info, Loader2, Pencil, Pin, PinOff, RefreshCw, Repeat, RotateCcw, Wrench, X } from "lucide-react";
 import { api, subscribe, type Agent, type Project, type CoreMode } from "./api";
 import { PendingForms } from "./FormCard";
+import { IssueButton } from "./IssueStart";
 import { StartOfferCard } from "./StartOffer";
 import { AttachButton, DropOverlay, MessageAttachments, PendingFiles, splitAttachmentNote, usePendingFiles } from "./Attachments";
 import { Avatar, Dialog, RetryIn, statusText, waitsForPinnedModel } from "./ui";
@@ -578,6 +579,7 @@ export function Chat({ project, agent }: { project: Project; agent: Agent }) {
           />
           <div className="composer-bar">
             <AttachButton onFiles={pending.add} />
+            {agent.role === "coordinator" && <IssueButton project={project} />}
             {agent.role === "coordinator" && <ModeSelector project={project} />}
             <span className="composer-hint">
               <span className="kbd">Enter</span> {t("chat.composer.toSend")} <span className="kbd">Shift</span>+<span className="kbd">Enter</span> {t("chat.composer.newLine")}

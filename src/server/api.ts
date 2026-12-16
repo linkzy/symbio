@@ -18,6 +18,7 @@ import { existsSync, promises as fs } from "node:fs";
 import path from "node:path";
 import os from "node:os";
 import { describeInspection, inspectFolder } from "./inspect.js";
+import { issueBrief, listIssues, parseIssueRef, projectRemotes, readIssue } from "./issues.js";
 import { gitAvailable, gitInstaller, initRepository, installGit } from "./git.js";
 import { pickFolder } from "./folder-picker.js";
 import { beginOauth, cancelOauth, completeOauth, connectWithKey, listProviders, oauthStatus, removeLogin } from "./providers.js";
@@ -1642,6 +1643,35 @@ export function createApi(store: Store, runtime: OpencodeRuntime, team: Team, co
       bus.publish({ type: "attachments.updated", projectId: project.id });
     }
     return c.json({ ok: true });
+  });
+
+  // ---- starting from an issue (issues.ts): a GitHub issue or Azure DevOps work item becomes core's brief
+  const issueConnections = (project: Project) => team.remote.enabled(project).map((x) => x.conn).filter((conn) => conn.type === "github" || conn.type === "azure");
+  const issueReader = (project: Project) => (connectionId: string, kind: "github_api" | "azure_devops_api", apiPath: string, query?: unknown) =>
+    team.remote.read(project, connectionId, kind, apiPath, query);
+
+  api.get("/projects/:id/issues", async (c) => {
+    const project = withProject(c.req.param("id"));
+    const conns = issueConnections(project);
+    if (!conns.length) return c.json({ connections: false, issues: [] });
+    return c.json({ connections: true, issues: await listIssues(issueReader(project), conns, await projectRemotes(project)) });
+  });
+
+  api.post("/projects/:id/issues/start", async (c) => {
+    const project = withProject(c.req.param("id"));
+    const body = await c.req.json<{ ref?: string; note?: string }>();
+    const ref = parseIssueRef(String(body.ref ?? ""));
+    if (!ref) return c.json({ error: "Give a link to a GitHub issue or an Azure DevOps work item (or owner/name#12)." }, 400);
+    const core = team.coordinator(project);
+    if (!core || core.status === "stopped") return c.json({ error: "core isn't running: start the team first." }, 400);
+    let issue;
+    try {
+      issue = await readIssue(issueReader(project), issueConnections(project), ref);
+    } catch (err) {
+      return c.json({ error: (err as Error).message }, 400);
+    }
+    await team.sendFromHuman(project, core, issueBrief(issue, String(body.note ?? "")));
+    return c.json({ title: issue.title, url: issue.url });
   });
 
   // ---- attachments: files the human sends in the chat, and the project's gallery of them

@@ -102,6 +102,16 @@ export interface Check {
   proposedBy?: "coordinator";
 }
 
+/** An issue to start from (issues.ts): a GitHub issue or an Azure DevOps work item. */
+export interface IssueSummary {
+  provider: "github" | "azure";
+  repo: string;
+  number: number;
+  title: string;
+  url: string;
+  ref: string;
+}
+
 /** A pull request the team opened, whose CI Symbio watches (the server's PullRequestWatch). */
 export interface PullRequestWatch {
   id: string;
@@ -981,6 +991,8 @@ export const api = {
   cancelCopilotSignIn: () => call<RuntimeView>("DELETE", "/runtimes/copilot/sign-in"),
   models: (runtime?: RuntimeKind) => call<ModelInfo[]>("GET", `/models${runtime ? `?runtime=${runtime}` : ""}`),
   // By name, so a project is easy to find among many (case and accents aside; "2" before "10").
+  issues: (id: string) => call<{ connections: boolean; issues: IssueSummary[] }>("GET", `/projects/${id}/issues`),
+  startFromIssue: (id: string, ref: string, note: string) => call<{ title: string; url: string }>("POST", `/projects/${id}/issues/start`, { ref, note }),
   projects: () =>
     call<Project[]>("GET", "/projects").then((list) =>
       list.sort((a, b) => a.name.localeCompare(b.name, undefined, { sensitivity: "base", numeric: true })),

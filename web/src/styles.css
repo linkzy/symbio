@@ -416,6 +416,10 @@ input[type="checkbox"], input[type="radio"] { accent-color: var(--accent); margi
 .task-checks, .task-reviews, .task-prs { margin-top: 14px; }
 .task-checks h3, .task-reviews h3, .task-prs h3 { display: flex; align-items: center; gap: 6px; margin: 0 0 6px; }
 .task-checks h3 .subtle { font-weight: 400; margin-left: auto; }
+.issue-list { display: flex; flex-direction: column; max-height: 280px; overflow-y: auto; margin-top: 4px; border-top: 1px solid var(--border); }
+.issue-row { display: flex; align-items: center; gap: 8px; padding: 7px 6px; border-radius: var(--r-sm); cursor: pointer; min-width: 0; }
+.issue-row:hover { background: var(--surface-hover); }
+.issue-row.on { background: var(--blue-soft); }
 .pr-row { display: flex; align-items: center; gap: 6px; min-width: 0; padding: 3px 0; }
 .pr-row a { color: var(--text); min-width: 0; }
 .pr-row.passed > svg, .pr-row.merged > svg { color: var(--green); }

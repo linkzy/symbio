@@ -12,7 +12,7 @@ import { active, type TeamCore } from "./core.js";
 type ApiAction = Extract<RemoteAction, { kind: "github_api" | "azure_devops_api" }>;
 
 export interface PullRequestHost extends TeamCore {
-  readonly remote: { read(project: Project, connectionId: string, kind: ApiAction["kind"], apiPath: string): Promise<any> };
+  readonly remote: { read(project: Project, connectionId: string, kind: ApiAction["kind"], apiPath: string, query?: unknown): Promise<any> };
 }
 
 /** One check on a commit, as Symbio sums it up. */
