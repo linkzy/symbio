@@ -66,7 +66,7 @@ between the plan and the merged work, without giving up the plan you approve.
   core's stronger model.
 
 **Working from anywhere**
-- **Edit, create and delete files from the browser** ([#89](https://github.com/linkzy/symbio/issues/89)): save a text
+- ✅ **Edit, create and delete files from the browser** ([#89](https://github.com/linkzy/symbio/issues/89), done in 0.48.0): save a text
   file from the viewer, new file or folder and delete in the Explorer, and set a `.env`'s values remotely when an
   agent asks for them, write-only, so the values never reach the browser.
 
@@ -122,8 +122,8 @@ German (#70), three languages at a time (more once these are in). All [good firs
 
 Collected, not sorted or promised yet.
 
-- **Subscription allowances, read live.** OpenCode Go reports its usage limits (a 5-hour window worth 20% of the
-  month, a weekly one worth 50%, the month) with when each resets: Symbio could move the team off a plan's models
+- **Acting on subscription allowances.** Since 0.47.0 Symbio reads OpenCode Go's limits live (5-hour, weekly,
+  monthly) with when each resets, and forecasts them. Next: Symbio could move the team off a plan's models
   before a limit is reached and back after it resets, like peak hours.
 - **Images as before and after** in a task's changes, side by side, instead of a text diff.
 - **Gemini CLI (more agent CLIs).** Run teams on the agent tools people already use and pay for.
