@@ -213,6 +213,11 @@ export interface Project {
   allowInstalls?: boolean;
   /** Which notifications the project sends (notifier.ts): everything (unset), only what waits on the human, or none. */
   notify?: NotifyLevel;
+  /**
+   * Models marked small (the feather in the model picker; local ones start marked): core gives helpers
+   * on them smaller tasks, and plans them itself (prompts.ts).
+   */
+  smallModels?: string[];
   /** Models not used during their provider's peak hours (peak.ts, team/peak.ts). */
   avoidPeak?: string[];
   /** Of those, the ones in their peak hours now (kept from every agent until they end). */

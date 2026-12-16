@@ -309,6 +309,7 @@ export interface Project {
   budget?: Budget;
   /** Models not used during their provider's peak hours, and those in them now. */
   avoidPeak?: string[];
+  smallModels?: string[];
   peakNow?: string[];
   budgetState?: { day: string; pausedFor?: string; blocked?: Partial<Record<BudgetSide, string[]>> };
   /** Every reported task gets a reviewer before core sees it. */

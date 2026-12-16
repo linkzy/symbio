@@ -992,11 +992,12 @@ tr.file-view-target { box-shadow: none; }
 tr.file-view-target > td, tr.file-view-target > th { background: color-mix(in srgb, var(--amber) 34%, transparent); }
 
 /* Model picker: the lock keeps a model for core only (next to the crown, core may use it). */
-.lock-btn, .peak-btn { background: none; border: none; color: var(--text-3); cursor: pointer; padding: 2px; display: inline-flex; border-radius: var(--r-sm); opacity: 0.55; }
-.lock-btn:hover, .peak-btn:hover { color: var(--text); background: var(--surface-hover); opacity: 1; }
+.lock-btn, .peak-btn, .small-btn { background: none; border: none; color: var(--text-3); cursor: pointer; padding: 2px; display: inline-flex; border-radius: var(--r-sm); opacity: 0.55; }
+.lock-btn:hover, .peak-btn:hover, .small-btn:hover { color: var(--text); background: var(--surface-hover); opacity: 1; }
 .lock-btn.on { color: var(--accent-text); opacity: 1; }
 .peak-btn:disabled { opacity: 0.2; cursor: default; background: none; color: var(--text-3); }
 .peak-btn.on { color: var(--amber); opacity: 1; }
+.small-btn.on { color: var(--blue); opacity: 1; }
 /* Settings → Usage and costs → Subscription allowances, Daily usage */
 .allowance-plan { display: flex; flex-direction: column; gap: 10px; padding: 12px; border: 1px solid var(--border); border-radius: var(--r); background: var(--bg-sunken); }
 .allowance-head { display: flex; align-items: center; gap: 8px; }

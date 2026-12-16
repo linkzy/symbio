@@ -1459,6 +1459,8 @@ export class Team implements TeamCore {
   async setModel(project: Project, agent: Agent, model: string) {
     const runtime = this.rt(agent);
     await runtime.switchModel(agent.sessionId, model, (await this.effortFor(project, agent, model, runtime)) ?? null);
+    const small = (m: string) => !!project.smallModels?.includes(m);
+    const smallChanged = agent.role === "worker" && small(agent.model) !== small(model);
     agent.model = model;
     // Held by the budget on its old model: this one is usable.
     if (agent.budgetHeld && !blockedModels(project, agent.role).includes(model)) {
@@ -1476,6 +1478,8 @@ export class Team implements TeamCore {
     if (agent.role === "coordinator") project.coordinatorModel = model;
     await this.store.update(project);
     bus.publish({ type: "project.updated", projectId: project.id });
+    // A helper's brief says whether it runs on a small model (prompts.ts).
+    if (smallChanged) await this.refreshInstructions(project, agent).catch(() => {});
   }
 
   /**

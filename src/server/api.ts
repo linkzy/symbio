@@ -718,6 +718,7 @@ export function createApi(store: Store, runtime: OpencodeRuntime, team: Team, co
       coreModels?: string[];
       coreOnlyModels?: string[];
       avoidPeakModels?: string[];
+      smallModels?: string[];
       runtime?: RuntimeKind;
       autonomy?: Autonomy;
       depth?: Depth;
@@ -781,6 +782,11 @@ export function createApi(store: Store, runtime: OpencodeRuntime, team: Team, co
     const avoid = (body.avoidPeakModels ?? []).filter((m) => allowed.includes(m));
     if (avoid.length && !project.agents.length) {
       project.avoidPeak = [...new Set(avoid)];
+      await store.update(project);
+    }
+    const small = (body.smallModels ?? []).filter((m) => allowed.includes(m));
+    if (small.length && !project.agents.length) {
+      project.smallModels = [...new Set(small)];
       await store.update(project);
     }
     if (roles.coreModels || roles.coreOnlyModels) {
@@ -899,6 +905,7 @@ export function createApi(store: Store, runtime: OpencodeRuntime, team: Team, co
       coreMode?: CoreMode;
       reviewBy?: ReviewBy;
       avoidPeakModels?: string[];
+      smallModels?: string[];
       coreModels?: string[];
       coreOnlyModels?: string[];
       modelEfforts?: Record<string, string | null>;
@@ -1062,6 +1069,12 @@ export function createApi(store: Store, runtime: OpencodeRuntime, team: Team, co
     const avoid = [...new Set(body.avoidPeakModels ?? project.avoidPeak ?? [])].filter((m) => project.allowedModels.includes(m));
     if (avoid.length) project.avoidPeak = avoid;
     else delete project.avoidPeak;
+    // The small models (core plans smaller tasks for them): among the allowed ones too.
+    const before = JSON.stringify(project.smallModels ?? []);
+    const small = [...new Set(body.smallModels ?? project.smallModels ?? [])].filter((m) => project.allowedModels.includes(m));
+    if (small.length) project.smallModels = small;
+    else delete project.smallModels;
+    const smallChanged = JSON.stringify(project.smallModels ?? []) !== before;
     // Agents on a model their role may no longer use move to their role's default.
     for (const agent of project.agents) {
       if (agent.status === "stopped" || modelsFor(project, agent.role).includes(agent.model)) continue;
@@ -1072,7 +1085,7 @@ export function createApi(store: Store, runtime: OpencodeRuntime, team: Team, co
     await store.update(project);
     bus.publish({ type: "project.updated", projectId: project.id });
     if (avoidChanged || body.allowedModels?.length) await team.peak.check(project).catch(() => {});
-    if (body.allowedModels?.length || rolesChanged || avoidChanged || body.name?.trim() || body.connections || coauthorsChanged || body.maxHelpers !== undefined) {
+    if (body.allowedModels?.length || rolesChanged || avoidChanged || smallChanged || body.name?.trim() || body.connections || coauthorsChanged || body.maxHelpers !== undefined) {
       // Briefs mention the project name, allowed models, whether commits may name the AI and the helper limit.
       for (const agent of project.agents.filter((a) => a.status !== "stopped")) {
         await team.refreshInstructions(project, agent).catch(() => {});

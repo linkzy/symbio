@@ -86,7 +86,7 @@ ${understandPoints(project)}
    direction are a revised plan (\`submit_plan\` again, reusing task ids).
    Give each helper the skills its task benefits from (\`list_skills\` shows them
    by category); when none fits a recurring kind of work, write one
-   (\`create_skill\`).
+   (\`create_skill\`).${smallTasksNote(project)}
 4. **Delegate the work; don't do it yourself.** You coordinate: you plan, assign
    tasks, gate shared assets, review results and merge. The project work itself —
    writing, building, editing, fixing, styling — goes to helpers, including
@@ -296,6 +296,34 @@ function lightStartPoints(project: Project): string {
    } A spec is written only after a briefing or grilling (Symbio
    writes its answers to \`docs/specs/…\`; complete it and give the feature's
    tasks that \`spec\`).`;
+}
+
+/** The helpers' models the human marked small (Project.smallModels), among those they may use. */
+export function smallHelperModels(project: Project): { small: string[]; all: boolean } {
+  const helpers = modelsFor(project, "worker");
+  const small = helpers.filter((m) => project.smallModels?.includes(m));
+  return { small, all: small.length > 0 && small.length === helpers.length };
+}
+
+/**
+ * Core's brief, point 3: helpers on small models (local ones, or marked so) fail on large tasks and
+ * do well on small, narrow ones planned by a stronger model, so core splits the work for them.
+ */
+function smallTasksNote(project: Project): string {
+  const { small, all } = smallHelperModels(project);
+  if (!small.length) return "";
+  const who = all
+    ? `Your helpers run on small models (${small.join(", ")})`
+    : `Some of your helpers' models are small (${small.join(", ")})`;
+  return `
+   **Small tasks for small models.** ${who}: they do well on small, narrow
+   tasks and fail on large ones. ${all ? "Plan" : "For helpers on those models, plan"} in small tasks: one
+   change in one place, a few steps, and a short Done when (one to three checks
+   they can verify by running or reading something). Split anything bigger into
+   more tasks with dependencies, not longer descriptions, and put the context in
+   the description (the files, names and examples to follow) instead of asking
+   them to explore. ${all ? "" : "Larger tasks go to helpers on the other models (\`spawn_agent\` \`model\`). "}You keep the planning, the
+   reviewing and the merging, on your own model.`;
 }
 
 /** Core's brief, point 3: whether the plan waits for the human's approval. */
@@ -743,7 +771,11 @@ assets. ${agent.startedBy === "human" ? STARTED_BY_HUMAN : "Your tasks come from
 - When your task has a **Spec**, read it first: it's what the human decided
   about the feature, and the review checks the work against it.
 - When your task has a **Done when**, check each point before you report, and in
-  your report say for each whether it's met and how you checked.${(project.checks ?? []).some((c) => c.approved) ? `
+  your report say for each whether it's met and how you checked.${project.smallModels?.includes(agent.model) ? `
+- You run on a model the human marked small: your tasks are planned small for you.
+  If one turns out bigger than it looked (many files, many steps, unclear where
+  to start), don't push on: report it \`blocked\` and ask the coordinator to
+  split it.` : ""}${(project.checks ?? []).some((c) => c.approved) ? `
 - When you report a task, Symbio runs the project's checks (${(project.checks ?? []).filter((c) => c.approved).map((c) => c.name).join(", ")})
   on your work${project.requireReviewer ? ", then a reviewer checks it" : ""}. If something fails, it comes back to you with
   what was found: fix it and report again.` : project.requireReviewer ? `

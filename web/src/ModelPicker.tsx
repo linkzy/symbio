@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useState } from "react";
-import { Check, Clock, Crown, Eye, Lock, Search } from "lucide-react";
+import { Check, Clock, Crown, Eye, Feather, Lock, Search } from "lucide-react";
 import { api, type ModelInfo, type RuntimeKind } from "./api";
 import { useI18n } from "./i18n";
 
@@ -14,14 +14,21 @@ export interface ModelChoice {
   coreOnly: string[];
   /** Models nobody uses during their provider's peak hours (the clocks; Project.avoidPeak). */
   avoidPeak?: string[];
+  /** Models marked small (the feathers; Project.smallModels): core gives helpers on them smaller tasks. */
+  small?: string[];
 }
 
+/** Providers that run models on the computer: their models start marked small. */
+const LOCAL_PROVIDERS = /^(ollama|lm-?studio|llama[.-]?cpp|localai|vllm|jan|mlx|local)/i;
+const startsSmall = (ref: string) => LOCAL_PROVIDERS.test(ref.split("/")[0]);
+
 /** A project's saved choice, as the picker shows it: no roles set means everyone may use everything. */
-export function choiceOf(p: { allowedModels: string[]; coordinatorModel: string; coreModels?: string[]; coreOnlyModels?: string[]; avoidPeak?: string[] }): ModelChoice {
+export function choiceOf(p: { allowedModels: string[]; coordinatorModel: string; coreModels?: string[]; coreOnlyModels?: string[]; avoidPeak?: string[]; smallModels?: string[] }): ModelChoice {
   const coreOnly = (p.coreOnlyModels ?? []).filter((m) => p.allowedModels.includes(m));
   const core = p.coreModels?.length ? p.allowedModels.filter((m) => p.coreModels!.includes(m) || coreOnly.includes(m)) : [...p.allowedModels];
   const avoidPeak = (p.avoidPeak ?? []).filter((m) => p.allowedModels.includes(m));
-  return { allowed: [...p.allowedModels], coordinator: p.coordinatorModel, core, coreOnly, avoidPeak };
+  const small = (p.smallModels ?? []).filter((m) => p.allowedModels.includes(m));
+  return { allowed: [...p.allowedModels], coordinator: p.coordinatorModel, core, coreOnly, avoidPeak, small };
 }
 
 /** The models an agent of this role may use (the same rule as the server's modelsFor). */
@@ -37,7 +44,7 @@ export function modelsForRole(p: { allowedModels: string[]; coreModels?: string[
 }
 
 /** What to send to the server for a choice (it collapses "everything crowned, nothing locked" to no roles). */
-export const choiceBody = (c: ModelChoice) => ({ allowedModels: c.allowed, coordinatorModel: c.coordinator, coreModels: c.core, coreOnlyModels: c.coreOnly, avoidPeakModels: c.avoidPeak ?? [] });
+export const choiceBody = (c: ModelChoice) => ({ allowedModels: c.allowed, coordinatorModel: c.coordinator, coreModels: c.core, coreOnlyModels: c.coreOnly, avoidPeakModels: c.avoidPeak ?? [], smallModels: c.small ?? [] });
 
 /**
  * Choose which models the project may use and who may use each: click a model to allow it, the
@@ -48,6 +55,7 @@ export function ModelPicker(props: { value: ModelChoice; onChange: (next: ModelC
   const { value, onChange } = props;
   const { allowed, core, coreOnly } = value;
   const avoidPeak = value.avoidPeak ?? [];
+  const small = value.small ?? [];
   const [models, setModels] = useState<ModelInfo[] | null>(null);
   // Providers with peak hours set (Settings → Model prices): only their models can avoid them.
   const [peak, setPeak] = useState<Record<string, boolean> | null>(null);
@@ -79,7 +87,7 @@ export function ModelPicker(props: { value: ModelChoice; onChange: (next: ModelC
         // the names): the human adds or removes from there. Nothing free: they pick.
         if (props.suggest && value.allowed.length === 0) {
           const free = list.filter((m) => m.free).map((m) => m.ref);
-          if (free.length) onChange({ allowed: free, core: free, coreOnly: [], coordinator: free[0] });
+          if (free.length) onChange({ allowed: free, core: free, coreOnly: [], coordinator: free[0], small: free.filter(startsSmall) });
         }
       })
       .catch((e) => current && setError(e.message));
@@ -111,13 +119,16 @@ export function ModelPicker(props: { value: ModelChoice; onChange: (next: ModelC
   }, [visible, pinned, locale]); // eslint-disable-line react-hooks/exhaustive-deps
 
   /** Every change goes through here: keeps the lists consistent and core on a model it may use. */
-  const set = (next: { allowed: string[]; core: string[]; coreOnly: string[]; avoidPeak?: string[] }) => {
+  const set = (next: { allowed: string[]; core: string[]; coreOnly: string[]; avoidPeak?: string[]; small?: string[] }) => {
     const allowedNext = [...new Set(next.allowed)];
     const coreOnlyNext = [...new Set(next.coreOnly)].filter((m) => allowedNext.includes(m));
     const coreNext = allowedNext.filter((m) => next.core.includes(m) || coreOnlyNext.includes(m));
     const coordinator = coreNext.includes(value.coordinator) ? value.coordinator : (coreNext[0] ?? "");
     const avoidNext = [...new Set(next.avoidPeak ?? avoidPeak)].filter((m) => allowedNext.includes(m));
-    onChange({ allowed: allowedNext, core: coreNext, coreOnly: coreOnlyNext, coordinator, avoidPeak: avoidNext });
+    // A local model allowed just now starts marked small (the human can unmark a big one).
+    const added = allowedNext.filter((m) => !allowed.includes(m) && startsSmall(m));
+    const smallNext = [...new Set([...(next.small ?? small), ...added])].filter((m) => allowedNext.includes(m));
+    onChange({ allowed: allowedNext, core: coreNext, coreOnly: coreOnlyNext, coordinator, avoidPeak: avoidNext, small: smallNext });
   };
   // A newly allowed model is core's too when core may use everything so far (or nothing yet).
   const crownNew = core.length === 0 || core.length === allowed.length;
@@ -139,6 +150,10 @@ export function ModelPicker(props: { value: ModelChoice; onChange: (next: ModelC
   const togglePeak = (ref: string) => {
     if (allowed.includes(ref) && avoidPeak.includes(ref)) set({ allowed, core, coreOnly, avoidPeak: avoidPeak.filter((r) => r !== ref) });
     else set({ allowed: allowed.includes(ref) ? allowed : [...allowed, ref], core: allowed.includes(ref) || !crownNew ? core : [...core, ref], coreOnly, avoidPeak: [...avoidPeak, ref] });
+  };
+  const toggleSmall = (ref: string) => {
+    if (allowed.includes(ref) && small.includes(ref)) set({ allowed, core, coreOnly, small: small.filter((r) => r !== ref) });
+    else set({ allowed: allowed.includes(ref) ? allowed : [...allowed, ref], core: allowed.includes(ref) || !crownNew ? core : [...core, ref], coreOnly, small: [...small, ref] });
   };
   const selectAll = () => {
     const added = visible.map((m) => m.ref).filter((r) => !allowed.includes(r));
@@ -178,7 +193,7 @@ export function ModelPicker(props: { value: ModelChoice; onChange: (next: ModelC
       </div>
       <div className="model-legend small subtle">
         <Eye size={12} /> {t("agents.models.legend.vision")} · <Crown size={12} /> {t("agents.models.legend.crown")} · <Lock size={12} /> {t("agents.models.legend.lock")} · <Clock size={12} />{" "}
-        {t("agents.models.legend.peak")}
+        {t("agents.models.legend.peak")} · <Feather size={12} /> {t("agents.models.legend.small")}
       </div>
       <div className="model-summary">
         {allowed.length === 0 ? (
@@ -204,6 +219,7 @@ export function ModelPicker(props: { value: ModelChoice; onChange: (next: ModelC
               const crowned = on && core.includes(m.ref);
               const locked = on && coreOnly.includes(m.ref);
               const avoided = on && avoidPeak.includes(m.ref);
+              const marked = on && small.includes(m.ref);
               const hasPeak = peak ? m.providerID in peak : false;
               return (
                 <div key={m.ref} className={`model-row ${on ? "on" : ""}`} onClick={() => toggle(m.ref)}>
@@ -254,6 +270,18 @@ export function ModelPicker(props: { value: ModelChoice; onChange: (next: ModelC
                     }}
                   >
                     <Clock size={13} />
+                  </button>
+                  <button
+                    className={`small-btn ${marked ? "on" : ""}`}
+                    title={marked ? t("agents.models.smallOn") : t("agents.models.smallMark")}
+                    aria-pressed={marked}
+                    aria-label={t("agents.models.smallMark")}
+                    onClick={(e) => {
+                      e.stopPropagation();
+                      toggleSmall(m.ref);
+                    }}
+                  >
+                    <Feather size={13} />
                   </button>
                 </div>
               );

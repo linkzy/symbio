@@ -56,3 +56,25 @@ test("briefs: a light project offers how to start, and writes specs, a glossary 
   assert.match(thorough, /Start it early/);
   assert.match(kickoffMessage({ ...base, origin: "existing" }), /offer to study the folder/);
 });
+
+test("briefs: helpers on small models get small tasks, planned by core; a helper on one asks for a split", () => {
+  const base: any = { name: "p", directory: os.tmpdir(), allowedModels: ["big/one", "local/tiny"], docsLocation: "project", origin: "new", agents: [] };
+  const helper = (model: string): any => ({ name: "dev", role: "worker", directory: os.tmpdir(), branch: null, model });
+  assert.doesNotMatch(coordinatorBrief(base), /Small tasks for small models/);
+  assert.doesNotMatch(workerBrief(base, helper("local/tiny"), "core"), /marked small/);
+
+  // Some helpers' models are small: those get small tasks, larger ones go to the others.
+  const some = { ...base, smallModels: ["local/tiny"] };
+  const brief = coordinatorBrief(some);
+  assert.match(brief, /Small tasks for small models\.\*\* Some of your helpers' models are small \(local\/tiny\)/);
+  assert.match(brief, /Larger tasks go to helpers on the other models/);
+  assert.match(brief, /You keep the planning/);
+  assert.match(workerBrief(some, helper("local/tiny"), "core"), /marked small[\s\S]*ask the coordinator to\s+split it/);
+  assert.doesNotMatch(workerBrief(some, helper("big/one"), "core"), /marked small/);
+
+  // All of them: everything is planned small. A model only core uses doesn't count.
+  const all = { ...base, smallModels: ["local/tiny"], coreOnlyModels: ["big/one"] };
+  assert.match(coordinatorBrief(all), /Your helpers run on small models \(local\/tiny\)/);
+  assert.doesNotMatch(coordinatorBrief(all), /Larger tasks go to/);
+  assert.doesNotMatch(coordinatorBrief({ ...base, smallModels: ["big/one"], coreOnlyModels: ["big/one"] }), /Small tasks for small models/);
+});
