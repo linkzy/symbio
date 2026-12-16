@@ -109,6 +109,26 @@ between the plan and the merged work, without giving up the plan you approve.
    languages, whether they keep working with the screen off) against a speech service.
 9. **Filters for a project's skills.** ([#60](https://github.com/linkzy/symbio/issues/60)) Project settings → Skills
    gets the library's search and categories, and Select all / Clear for the skills shown.
+10. **Messages as a live graph of the agents.** ([#97](https://github.com/linkzy/symbio/issues/97)) The Messages tab
+    shows the team as it works: agents as nodes, their messages (assignments, reports, questions)
+    flowing between them, who's working or waiting; the list of messages stays, as a secondary panel.
+11. **Eyes for agents.** ([#99](https://github.com/linkzy/symbio/issues/99)) Helpers on models that read images look at
+    what they build (a screenshot, then `view_image`) before reporting, without core having to tell
+    them: frontier models do it on their own, open-weight ones usually don't.
+12. **Picking the model by task.** ([#100](https://github.com/linkzy/symbio/issues/100)) Cheap or small models for simple
+    work, strong ones for hard work, chosen by core among the helpers' models and within the budget.
+13. **Gemini CLI as an agent runtime.** ([#94](https://github.com/linkzy/symbio/issues/94)) And more agent CLIs after it,
+    each an adapter behind `AgentRuntime` like Claude Code and Codex.
+14. **A generic connection.** ([#95](https://github.com/linkzy/symbio/issues/95)) Named secret values handed to a command
+    as environment variables (a deploy script, any CLI), output scrubbed, *Ask me* by default. Weaker
+    than the other types (the command could print or save a value), and the form says so.
+15. **Moving projects between machines.** ([#98](https://github.com/linkzy/symbio/issues/98)) Docs and plan travel with
+    the folder; agent sessions don't. Reopening a project on another computer recreates its team
+    cleanly, core with its handoff and the plan.
+16. **Stronger isolation.** ([#96](https://github.com/linkzy/symbio/issues/96)) Optionally run agents in a container or
+    sandbox, for people who can't judge what an agent may do on their machine.
+17. **Jira and Trello connections** *(low priority)*. ([#101](https://github.com/linkzy/symbio/issues/101)) Read the work
+    from a board, start from a card like from a GitHub issue, and mark items done as tasks finish.
 
 **Small improvements**, also open to anyone, each with an issue and where to start: the browser tab showing what needs you (#24), unread markers on agents (#25), opening a
 folder in VS Code (#26), day separators (#27), find in a chat (#28), keyboard shortcuts (#29),
@@ -126,13 +146,6 @@ Collected, not sorted or promised yet.
   monthly) with when each resets, and forecasts them. Next: Symbio could move the team off a plan's models
   before a limit is reached and back after it resets, like peak hours.
 - **Images as before and after** in a task's changes, side by side, instead of a text diff.
-- **Gemini CLI (more agent CLIs).** Run teams on the agent tools people already use and pay for.
-  Claude Code (#74) and Codex (#75) came first; each is an adapter behind `AgentRuntime`.
-- **A generic connection** *(when a specific type isn't enough)*. Named secret values that Symbio
-  hands to a command it runs as environment variables (e.g. `FTP_PASSWORD` for a project's deploy
-  script, or any CLI), with the output scrubbed and *Ask me* by default. Weaker than the other
-  types: the command could print or save the value, so only the approval protects it. Today the
-  project's own scripts are run directly, and FTP has its own type.
 - **Beta updates and feedback, opt-in** *(when people beyond the current users show up)*. In
   Settings → Updates, next to *Check now*, a choice to get beta versions: those who opt in get each
   release first (npm `next`, or the installer's beta channel), everyone else a few days later if
@@ -142,20 +155,6 @@ Collected, not sorted or promised yet.
   GitHub issue, or goes to a small form service for people without a GitHub account. No telemetry:
   the only sign that someone uses Symbio is what they choose to send (copies in use are already
   counted by the anonymous install id, since 0.35.0).
-- **Stronger isolation.** Optionally run agents in a container or sandbox (today they run with the
-  user's own permissions, with pattern-based rules), for people who can't judge what an agent may
-  do on their machine.
-- **Agent graph.** A live view of agents and the messages flowing between them.
-- **Moving projects between machines.** Docs and plan travel with the folder, but agent sessions
-  live in the runtime's local storage; reopening a project elsewhere should re-create its agents
-  cleanly.
-- **Eyes for agents.** Screenshots of what they build, routed to vision-capable models (agents can
-  already look at images with `view_image`).
-- **Per-task model routing.** Cheap models for simple tasks, strong ones for hard ones.
-
-- **Jira and Trello connections** *(low priority)*. Connect a board, like GitHub or Azure DevOps
-  today, so core can read the work from it (issues, cards, their details) and turn it into the
-  local plan for helpers, then mark items done on the board as their tasks finish.
 
 ## Done
 
