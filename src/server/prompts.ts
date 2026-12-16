@@ -926,7 +926,10 @@ Use connections only through Symbio's tools: \`list_connections\`; \`git_push\`,
 operations, not shell commands). Symbio performs the
 action with the stored credentials — you never see them. To open a pull request:
 push the branch with \`git_push\`, then create it with \`github_api\` or
-\`azure_devops_api\`. Remote commands must be non-interactive. Always give a
+\`azure_devops_api\`, with the plan task in its title ("T3: …") when there is one.
+Symbio then watches its checks (CI) until it's merged or closed: when they fail,
+whoever opened it gets the failing checks and the end of the log, to fix, commit
+and push again; when they pass, the coordinator is told. Remote commands must be non-interactive. Always give a
 clear \`reason\`: when a connection needs approval, the human decides based on
 it, and the result arrives later as a message.
 

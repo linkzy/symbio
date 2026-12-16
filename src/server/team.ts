@@ -24,6 +24,7 @@ import { UsageLedger } from "./usage-ledger.js";
 import type { Allowances } from "./allowance.js";
 import { PeakWatch } from "./team/peak.js";
 import { Schedules } from "./team/schedules.js";
+import { PullRequests } from "./team/pull-requests.js";
 import { StartOffers } from "./team/start-offer.js";
 import { AGENT_UPDATES, unseenUpdates, updatesNote } from "./updates.js";
 import { coordinatorTools, workerTools, type ToolContext } from "./tools.js";
@@ -128,6 +129,8 @@ export class Team implements TeamCore {
   private loopGuard = new LoopGuard(this);
   /** Scheduled jobs: core is woken with each when it's due. */
   readonly schedules = new Schedules(this);
+  /** Pull requests the team opened: their CI goes back to whoever opened them when it fails. */
+  readonly pullRequests = new PullRequests(this);
   readonly startOffers = new StartOffers(this);
   /** Model prices, for usage reports and budgets. */
   readonly pricing = new Pricing(globalDir, () => [...this.runtimes.values()]);
@@ -202,6 +205,7 @@ export class Team implements TeamCore {
     this.peak.start();
     this.ledger.start();
     this.schedules.start();
+    this.pullRequests.start();
     this.startOffers.start();
     this.housekeeper.start();
     this.fallback.resumeWaits();
@@ -239,6 +243,7 @@ export class Team implements TeamCore {
     this.ledger.stop();
     this.allowances?.stop();
     this.schedules.stop();
+    this.pullRequests.stop();
     this.startOffers.stop();
   }
 

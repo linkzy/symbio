@@ -102,6 +102,22 @@ export interface Check {
   proposedBy?: "coordinator";
 }
 
+/** A pull request the team opened, whose CI Symbio watches (the server's PullRequestWatch). */
+export interface PullRequestWatch {
+  id: string;
+  provider: "github" | "azure";
+  repo: string;
+  number: number;
+  url: string;
+  title: string;
+  agentId: string;
+  taskId?: string;
+  state: "open" | "merged" | "closed";
+  ci: "waiting" | "running" | "passed" | "failed" | "none";
+  failed?: { name: string; url?: string }[];
+  openedAt: number;
+}
+
 export interface CheckRun {
   state: "running" | "passed" | "failed";
   at: number;
@@ -310,6 +326,7 @@ export interface Project {
   /** Models not used during their provider's peak hours, and those in them now. */
   avoidPeak?: string[];
   smallModels?: string[];
+  pullRequests?: PullRequestWatch[];
   peakNow?: string[];
   budgetState?: { day: string; pausedFor?: string; blocked?: Partial<Record<BudgetSide, string[]>> };
   /** Every reported task gets a reviewer before core sees it. */

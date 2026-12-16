@@ -6,7 +6,7 @@ import { useI18n, type MessageKey } from "./i18n";
 import { Md } from "./files";
 import { Avatar, Drawer, EmptyState, clock, timeAgo } from "./ui";
 import { ReviewActions, ReviewGuide, TaskChanges, waitingForReview } from "./Review";
-import { TaskChecks, TaskReviews } from "./Checks";
+import { TaskChecks, TaskPullRequests, TaskReviews } from "./Checks";
 import { useSharedFiles } from "./Attachments";
 import { FileCard } from "./files";
 
@@ -237,6 +237,7 @@ function TaskDetail({ project, task, agent, onClose }: { project: Project; task:
       <DoneWhen projectId={projectId} task={task} />
       <TaskEvidence project={project} taskId={task.id} />
       {task.checks && <TaskChecks run={task.checks} />}
+      <TaskPullRequests list={(project.pullRequests ?? []).filter((pr) => pr.taskId === task.id)} />
       <TaskReviews task={task} reviewerName={task.reviewer ? project.agents.find((a) => a.id === task.reviewer)?.name : undefined} />
       {(task.status === "review" || task.status === "done" || task.guide) && <TaskChanges projectId={projectId} taskId={task.id} />}
       {!waitingForReview(task) && task.guide && (

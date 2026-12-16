@@ -235,12 +235,48 @@ export interface Project {
   requireReviewer?: boolean;
   /** At most this many helpers at a time (not counting one-off reviewers); unset: no limit. The human sets it to spend less. */
   maxHelpers?: number;
+  /** Pull requests the team opened, whose checks Symbio watches (team/pull-requests.ts). Newest last. */
+  pullRequests?: PullRequestWatch[];
   /** Agent-facing Symbio updates (updates.ts) the coordinator has been told about. */
   updatesSeen?: string[];
   /** When the daily housekeeping check last ran (and told the human/coordinator). */
   housekeptAt?: number;
   agents: Agent[];
   createdAt: number;
+}
+
+/**
+ * A pull request an agent opened (github_api or azure_devops_api), watched until it's merged or
+ * closed: a failing CI goes back to whoever opened it, a passing one is reported to core.
+ */
+export interface PullRequestWatch {
+  /** "github:owner/name#12" or "azure:<repository id>#12". */
+  id: string;
+  provider: "github" | "azure";
+  connectionId: string;
+  /** "owner/name" on GitHub; the repository's name on Azure DevOps. */
+  repo: string;
+  /** Azure DevOps: the team project, and the repository's id (API paths use them). */
+  azureProject?: string;
+  repositoryId?: string;
+  number: number;
+  url: string;
+  title: string;
+  /** Who opened it (agent id), and the plan task it's for, when Symbio could tell. */
+  agentId: string;
+  taskId?: string;
+  state: "open" | "merged" | "closed";
+  /** The commit the checks are for, and when Symbio first saw it. */
+  head?: string;
+  headSince?: number;
+  /** The checks on that commit: none yet, running, all passed, some failed, or none at all after a while. */
+  ci: "waiting" | "running" | "passed" | "failed" | "none";
+  /** The failing checks, by name, with a link to each. */
+  failed?: { name: string; url?: string }[];
+  /** What was last reported ("<sha>:passed"), so each result is said once. */
+  reported?: string;
+  openedAt: number;
+  checkedAt?: number;
 }
 
 export const DEFAULT_MESSAGE_LIMIT = 20;

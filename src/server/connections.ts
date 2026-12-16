@@ -266,7 +266,7 @@ export class Connections {
   async azureRequest(conn: AzureConnection, method: string, apiPath: string, body?: unknown, apiVersion = "7.1"): Promise<any> {
     const rel = apiPath.trim().replace(/^\/+/, "");
     if (/^[a-z]+:/i.test(rel)) throw new Error("Give a path inside the organization (e.g. MyProject/_apis/git/repositories), not a full URL.");
-    const url = new URL(`https://dev.azure.com/${encodeURIComponent(conn.organization)}/${rel}`);
+    const url = new URL(`${AZURE_DEVOPS_URL}/${encodeURIComponent(conn.organization)}/${rel}`);
     if (!url.searchParams.has("api-version")) url.searchParams.set("api-version", apiVersion);
     const token = await this.githubToken(conn);
     const res = await fetch(url, {
@@ -303,7 +303,7 @@ export class Connections {
 
   /** Calls the GitHub REST API with the connection's token. */
   async githubRequest(conn: GithubConnection, method: string, apiPath: string, body?: unknown): Promise<any> {
-    const res = await fetch(`https://api.github.com${apiPath.startsWith("/") ? apiPath : `/${apiPath}`}`, {
+    const res = await fetch(`${GITHUB_API_URL}${apiPath.startsWith("/") ? apiPath : `/${apiPath}`}`, {
       method,
       headers: {
         authorization: `Bearer ${await this.githubToken(conn)}`,
@@ -394,6 +394,10 @@ function readKeyFile(p: string): string {
     throw new Error(`Can't read the key file ${p}`);
   }
 }
+
+// Stand-ins for GitHub's and Azure DevOps' APIs in the end-to-end tests; the real services otherwise.
+const GITHUB_API_URL = (process.env.SYMBIO_GITHUB_API_URL ?? "https://api.github.com").replace(/\/+$/, "");
+const AZURE_DEVOPS_URL = (process.env.SYMBIO_AZURE_DEVOPS_URL ?? "https://dev.azure.com").replace(/\/+$/, "");
 
 function safeJson(text: string): unknown {
   try {

@@ -413,9 +413,14 @@ input[type="checkbox"], input[type="radio"] { accent-color: var(--accent); margi
 .done-when textarea { width: 100%; }
 .check-row .list-title { display: flex; align-items: center; gap: 8px; }
 .check-row code.list-sub { display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.task-checks, .task-reviews { margin-top: 14px; }
-.task-checks h3, .task-reviews h3 { display: flex; align-items: center; gap: 6px; margin: 0 0 6px; }
+.task-checks, .task-reviews, .task-prs { margin-top: 14px; }
+.task-checks h3, .task-reviews h3, .task-prs h3 { display: flex; align-items: center; gap: 6px; margin: 0 0 6px; }
 .task-checks h3 .subtle { font-weight: 400; margin-left: auto; }
+.pr-row { display: flex; align-items: center; gap: 6px; min-width: 0; padding: 3px 0; }
+.pr-row a { color: var(--text); min-width: 0; }
+.pr-row.passed > svg, .pr-row.merged > svg { color: var(--green); }
+.pr-row.failed > svg { color: var(--red); }
+.pr-row.closed > svg, .pr-row.none > svg { color: var(--text-3); }
 .check-result { border: 1px solid var(--border); border-radius: var(--r-sm); margin-top: 6px; }
 .check-result summary { display: flex; align-items: center; gap: 6px; padding: 6px 8px; cursor: pointer; font-size: 13px; }
 .check-result.ok summary svg { color: var(--green); }

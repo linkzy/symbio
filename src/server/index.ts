@@ -119,6 +119,7 @@ const installer = new RuntimeInstaller();
     log: (project, m) => team.log(project, m),
     notify: (project, agent, text) => team.notify(project, agent, text),
     save: (project) => store.update(project),
+    apiDone: (project, agent, conn, action, data) => team.pullRequests.apiDone(project, agent, conn, action, data),
   });
   // Notifications: what's worth telling the human (notifier.ts), and where it goes (notifications.ts).
   const notifications = new Notifications(globalDir, connections.vault);

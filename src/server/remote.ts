@@ -52,6 +52,8 @@ export interface RemoteHost {
   notify(project: Project, agent: Agent, text: string): Promise<void>;
   /** Saves the project (grants, allowed commands). */
   save(project: Project): Promise<void>;
+  /** A GitHub or Azure DevOps API call that changed something went through (e.g. a pull request was opened). */
+  apiDone?(project: Project, agent: Agent, conn: Connection, action: Extract<RemoteAction, { kind: "github_api" | "azure_devops_api" }>, data: unknown): Promise<void>;
 }
 
 /** How the human approved: once, for a while (minutes; null = until stopped), or commands like it always. */
@@ -183,6 +185,14 @@ export class RemoteOps {
       `Waiting for the human's approval (${approval.id}): ${summary}. ` +
       `The result arrives as a message once they decide — continue with other work or end your turn. Don't request it again.`
     );
+  }
+
+  /** Symbio's own read of a connection's API (watching a pull request's checks): no approval, not logged. */
+  async read(project: Project, connectionId: string, kind: "github_api" | "azure_devops_api", apiPath: string): Promise<any> {
+    const { conn } = this.resolve(project, connectionId, kind);
+    return kind === "github_api"
+      ? this.connections.githubRequest(conn as GithubConnection, "GET", apiPath)
+      : this.connections.azureRequest(conn as AzureConnection, "GET", apiPath);
   }
 
   async list(project: Project): Promise<Approval[]> {
@@ -319,7 +329,7 @@ export class RemoteOps {
     let output: string;
     let ok = true;
     try {
-      output = await this.perform(agent, conn, a);
+      output = await this.perform(project, agent, conn, a);
     } catch (err) {
       ok = false;
       output = `Error: ${(err as Error).message}`;
@@ -333,7 +343,7 @@ export class RemoteOps {
     return output;
   }
 
-  private async perform(agent: Agent, conn: Connection, a: RemoteAction): Promise<string> {
+  private async perform(project: Project, agent: Agent, conn: Connection, a: RemoteAction): Promise<string> {
     switch (a.kind) {
       case "remote_exec": {
         if (conn.type === "ftp") return await ftpRun(await this.connections.ftpTarget(conn), a.command);
@@ -397,6 +407,7 @@ export class RemoteOps {
           a.kind === "github_api"
             ? await this.connections.githubRequest(conn as GithubConnection, a.method.toUpperCase(), a.path, a.body)
             : await this.connections.azureRequest(conn as AzureConnection, a.method.toUpperCase(), a.path, a.body);
+        if (a.method.toUpperCase() !== "GET") await this.host.apiDone?.(project, agent, conn, a, data).catch((err) => console.error("[remote]", err.message));
         const text = JSON.stringify(data, null, 2) ?? "(no content)";
         return text.length > 20_000 ? `${text.slice(0, 20_000)}\n… (truncated)` : text;
       }

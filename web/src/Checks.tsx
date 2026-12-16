@@ -1,7 +1,7 @@
 import { useState } from "react";
 import { AnimatePresence } from "motion/react";
-import { Check as CheckIcon, CircleAlert, CircleCheck, LoaderCircle, Pencil, Plus, ShieldCheck, Trash2, UserCheck } from "lucide-react";
-import { api, type Check, type CheckRun, type Project, type Task } from "./api";
+import { Check as CheckIcon, CircleAlert, CircleCheck, GitPullRequest, LoaderCircle, Pencil, Plus, ShieldCheck, Trash2, UserCheck } from "lucide-react";
+import { api, type Check, type CheckRun, type Project, type PullRequestWatch, type Task } from "./api";
 import { Dialog, timeAgo } from "./ui";
 import { useI18n } from "./i18n";
 
@@ -193,6 +193,32 @@ export function TaskChecks({ run }: { run: CheckRun }) {
           </details>
         ))
       )}
+    </div>
+  );
+}
+
+/** On a task: the pull requests opened for it, and how their CI went (Project.pullRequests). */
+export function TaskPullRequests({ list }: { list: PullRequestWatch[] }) {
+  const { t } = useI18n();
+  if (!list.length) return null;
+  return (
+    <div className="task-prs">
+      <h3>
+        <GitPullRequest size={14} /> {t("prs.title")}
+      </h3>
+      {list.map((pr) => {
+        const state = pr.state !== "open" ? pr.state : pr.ci;
+        return (
+          <div key={pr.id} className={`pr-row ${state}`} data-testid="task-pr">
+            {state === "failed" ? <CircleAlert size={13} /> : state === "running" || state === "waiting" ? <LoaderCircle size={13} className="spin" /> : <CircleCheck size={13} />}
+            <a href={pr.url} target="_blank" rel="noreferrer" className="ellipsis">
+              #{pr.number} {pr.title}
+            </a>
+            <span className="subtle small">{t(`prs.state.${state}`)}</span>
+            {pr.state === "open" && pr.failed?.length ? <span className="subtle small ellipsis">· {pr.failed.map((f) => f.name).join(", ")}</span> : null}
+          </div>
+        );
+      })}
     </div>
   );
 }
