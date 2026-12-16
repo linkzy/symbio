@@ -4,8 +4,10 @@
 // findings go back to the helper without spending core's or the human's attention; core hears of
 // the task once it got through. Checks run again before a merge when the work changed since.
 
+import path from "node:path";
 import { approvedChecks, describeFailures, passedNames, runChecks, type CheckRun } from "../checks.js";
-import { listShared } from "../files.js";
+import { addShared, listShared } from "../files.js";
+import { bus } from "../bus.js";
 import { git } from "../git.js";
 import type { Task } from "../plan.js";
 import type { Agent, Project } from "../store.js";
@@ -60,9 +62,10 @@ export class Verifier {
   }
 
   private async checkReport(project: Project, helper: Agent, taskId: string, note?: string) {
-    const run = await runChecks(approvedChecks(project.checks), helper.directory, "report", await snapshot(helper.directory));
+    const run = await runChecks(approvedChecks(project.checks), helper.directory, "report", await snapshot(helper.directory), screenshotsDir(project, taskId));
     // Done running: what follows (a reviewer, the report to core) mustn't see them as still running.
     this.running.delete(`${project.id}:${taskId}`);
+    await this.shareScreenshots(project, helper, taskId, run);
     const store = await this.team.plan(project);
     const task = await store.update(taskId, { checks: run });
     this.team.planChanged(project);
@@ -73,6 +76,19 @@ export class Verifier {
       return;
     }
     await this.passedChecks(project, helper, taskId, note, run);
+  }
+
+  /** A visual check's screenshots: evidence on the task, for the reviewer and the human. */
+  private async shareScreenshots(project: Project, helper: Agent, taskId: string, run: CheckRun) {
+    let shared = 0;
+    for (const r of run.results) {
+      for (const image of r.images ?? []) {
+        await addShared(project, helper, image, `${r.name}: ${path.basename(image)} (Symbio's screenshot)`, { tag: "evidence", taskId })
+          .then(() => shared++)
+          .catch((err) => console.error(`[checks] ${project.name}/${taskId}:`, err.message));
+      }
+    }
+    if (shared) bus.publish({ type: "attachments.updated", projectId: project.id });
   }
 
   /** Checks passed (or there are none): a reviewer when the human requires one, else core. */
@@ -156,7 +172,10 @@ export class Verifier {
     const reviewer = await this.team.createReviewer(project, task, helper, by);
     await store.update(task.id, { reviewer: reviewer.id, note: { by: "symbio", text: `${reviewer.name} is reviewing it.` } });
     this.team.planChanged(project);
-    const evidence = (await listShared(project)).filter((f) => f.taskId === task.id && f.tag === "evidence").map((f) => f.rel);
+    // Paths the reviewer can open from the helper's folder: screenshots are in the project's.
+    const evidence = (await listShared(project))
+      .filter((f) => f.taskId === task.id && f.tag === "evidence")
+      .map((f) => (f.where === "project" && helper.branch ? path.join(project.directory, f.rel) : f.rel));
     await this.team.system(project, reviewer, reviewAssignment(task, helper, focus, evidence));
     return `${reviewer.name} is reviewing ${task.id} in ${helper.name}'s folder. Its verdict comes to you as a message${by === "coordinator" ? "" : " if it passes"}.`;
   }
@@ -252,13 +271,16 @@ export class Verifier {
     const now = await snapshot(helper.directory);
     const fresh = tasks.find((t) => t.checks?.state === "passed" && now && t.checks.snapshot === now);
     if (fresh) return { ok: true, note: `Symbio's checks passed on this work (${passedNames(fresh.checks!)}).` };
-    const run = await runChecks(checks, helper.directory, "merge", now);
+    const run = await runChecks(checks, helper.directory, "merge", now, screenshotsDir(project, tasks[0]?.id ?? "merge"));
     for (const t of tasks) await store.update(t.id, { checks: run });
     if (tasks.length) this.team.planChanged(project);
     if (run.state === "passed") return { ok: true, note: `Symbio ran the checks before merging: passed (${passedNames(run)}).` };
     return { ok: false, reason: `Symbio ran the project's checks before merging, and they failed:\n\n${describeFailures(run)}` };
   }
 }
+
+/** Where a task's visual checks put their screenshots: in the project's .symbio folder, shown in the Files tab. */
+const screenshotsDir = (project: Project, taskId: string) => path.join(project.directory, ".symbio", "screenshots", taskId);
 
 /** The state of a folder: its commit and uncommitted changes (null without git). */
 async function snapshot(directory: string): Promise<string | null> {
@@ -287,7 +309,7 @@ function reviewAssignment(task: Task, helper: Agent, focus: string | undefined, 
     report ? `\n${helper.name}'s report:\n${report}` : "",
     task.guide ? `\nIts guide for checking it:\n${task.guide}` : "",
     checks ? `\n${checks}` : "",
-    evidence.length ? `\nIts evidence (files ${helper.name} shared): ${evidence.join(", ")}` : "",
+    evidence.length ? `\nIts evidence (files ${helper.name} and Symbio's visual checks shared; look at images with view_image): ${evidence.join(", ")}` : "",
     earlier ? `\nEarlier reviews:\n${earlier}` : "",
     focus ? `\nThe coordinator asks you to look especially at: ${focus}` : "",
     `\nLoad your review skill and follow it: check each point of Done when yourself, against the project's rules and glossary. ` +

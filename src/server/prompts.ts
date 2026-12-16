@@ -582,7 +582,9 @@ function checksNote(project: Project): string {
   go back to the helper; you only hear of tasks that passed) and again before a merge when the work changed since.`
     : `The project has no checks yet: commands Symbio runs itself on every report and
   before merges (a build, tests, a spellcheck, a link check…). When the project has
-  something that can be checked by a command, propose one with \`propose_check\`.`;
+  something that can be checked by a command, propose one with \`propose_check\`.
+  For work with a screen (a site, an app), a visual check too: Symbio opens its
+  pages in a headless browser and puts the screenshots on the task as evidence.`;
 }
 
 /** An agent's skills, for its brief: loaded with the runtime's skill tool when a task matches one. */

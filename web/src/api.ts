@@ -95,6 +95,8 @@ export interface Check {
   id: string;
   name: string;
   command: string;
+  /** A visual check's pages: Symbio takes a screenshot of each (checks.ts). */
+  pages?: string[];
   folder?: string;
   /** Seconds. */
   timeout?: number;

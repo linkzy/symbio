@@ -61,12 +61,12 @@ export function kindOf(file: string): { kind: FileKind; mime: string } {
   return { kind: "other", mime: "application/octet-stream" };
 }
 
-/** Paths never served: git's internals, Symbio's own data (except attachments and docs), secrets. */
+/** Paths never served: git's internals, Symbio's own data (except attachments, docs and visual checks' screenshots), secrets. */
 export function refused(rel: string): string | null {
   const parts = rel.split("/");
   const name = (parts[parts.length - 1] ?? "").toLowerCase();
   if (parts.includes(".git")) return "git's internal files aren't shown";
-  if (parts[0] === ".symbio" && !["attachments", "docs"].includes(parts[1] ?? "")) return "Symbio's own files aren't shown";
+  if (parts[0] === ".symbio" && !["attachments", "docs", "screenshots"].includes(parts[1] ?? "")) return "Symbio's own files aren't shown";
   if (/^\.env(\.|$)/.test(name) || /^id_(rsa|ed25519|ecdsa|dsa)/.test(name) || /\.(pem|key|pfx|p12|ppk|keystore|jks)$/.test(name) || /^\.?(netrc|npmrc|pgpass)$/.test(name)) {
     return "files that may hold secrets aren't shown";
   }

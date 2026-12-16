@@ -1,6 +1,6 @@
 import { useState } from "react";
 import { AnimatePresence } from "motion/react";
-import { Check as CheckIcon, CircleAlert, CircleCheck, GitPullRequest, LoaderCircle, Pencil, Plus, ShieldCheck, Trash2, UserCheck } from "lucide-react";
+import { Camera, Check as CheckIcon, CircleAlert, CircleCheck, GitPullRequest, LoaderCircle, Pencil, Plus, ShieldCheck, Trash2, UserCheck } from "lucide-react";
 import { api, type Check, type CheckRun, type Project, type PullRequestWatch, type Task } from "./api";
 import { Dialog, timeAgo } from "./ui";
 import { useI18n } from "./i18n";
@@ -61,7 +61,14 @@ export function ChecksSection({ project, onChanged }: { project: Project; onChan
                   {c.name}
                   {!c.approved && <span className="tag amber">{t("checks.proposed")}</span>}
                 </div>
-                <code className="list-sub">{c.command}</code>
+                {c.pages?.length ? (
+                  <div className="list-sub small check-pages">
+                    <Camera size={12} /> {c.pages.join(", ")}
+                    {c.command && <code> · {c.command}</code>}
+                  </div>
+                ) : (
+                  <code className="list-sub">{c.command}</code>
+                )}
                 {(c.folder || c.timeout) && (
                   <div className="subtle small">
                     {[c.folder && t("checks.in", { folder: c.folder }), c.timeout && t("checks.limit", { s: c.timeout })].filter(Boolean).join(" · ")}
@@ -119,6 +126,9 @@ function CheckDialog({ check, busy, onClose, onSave }: { check: Check | null; bu
   const { t } = useI18n();
   const [name, setName] = useState(check?.name ?? "");
   const [command, setCommand] = useState(check?.command ?? "");
+  const [visual, setVisual] = useState(!!check?.pages?.length);
+  const [pages, setPages] = useState((check?.pages ?? []).join("\n"));
+  const pageList = pages.split("\n").map((p) => p.trim()).filter(Boolean);
   const [folder, setFolder] = useState(check?.folder ?? "");
   const [timeout, setTimeout] = useState(check?.timeout ? String(check.timeout) : "");
   return (
@@ -133,8 +143,10 @@ function CheckDialog({ check, busy, onClose, onSave }: { check: Check | null; bu
           </button>
           <button
             className="btn primary"
-            disabled={busy || !name.trim() || !command.trim()}
-            onClick={() => onSave({ name: name.trim(), command: command.trim(), folder: folder.trim() || undefined, timeout: timeout.trim() ? Number(timeout) : undefined })}
+            disabled={busy || !name.trim() || (visual ? !pageList.length : !command.trim())}
+            onClick={() =>
+              onSave({ name: name.trim(), command: command.trim(), pages: visual ? pageList : undefined, folder: folder.trim() || undefined, timeout: timeout.trim() ? Number(timeout) : undefined })
+            }
           >
             {check?.approved === false ? t("checks.approve") : t("common.save")}
           </button>
@@ -145,10 +157,28 @@ function CheckDialog({ check, busy, onClose, onSave }: { check: Check | null; bu
         <span>{t("checks.name")}</span>
         <input autoFocus value={name} onChange={(e) => setName(e.target.value)} placeholder={t("checks.name.placeholder")} />
       </label>
+      <div className="field">
+        <span>{t("checks.kind")}</span>
+        <div className="seg">
+          <button className={!visual ? "on" : ""} onClick={() => setVisual(false)}>
+            {t("checks.kind.command")}
+          </button>
+          <button className={visual ? "on" : ""} onClick={() => setVisual(true)} data-testid="check-visual">
+            <Camera size={13} /> {t("checks.kind.visual")}
+          </button>
+        </div>
+      </div>
+      {visual && (
+        <label className="field">
+          <span>{t("checks.pages")}</span>
+          <textarea rows={3} value={pages} onChange={(e) => setPages(e.target.value)} placeholder={t("checks.pages.placeholder")} />
+          <span className="hint">{t("checks.pages.hint")}</span>
+        </label>
+      )}
       <label className="field">
-        <span>{t("checks.command")}</span>
-        <input value={command} onChange={(e) => setCommand(e.target.value)} placeholder={t("checks.command.placeholder")} />
-        <span className="hint">{t("checks.command.hint")}</span>
+        <span>{visual ? t("checks.serve") : t("checks.command")}</span>
+        <input value={command} onChange={(e) => setCommand(e.target.value)} placeholder={visual ? t("checks.serve.placeholder") : t("checks.command.placeholder")} />
+        <span className="hint">{visual ? t("checks.serve.hint") : t("checks.command.hint")}</span>
       </label>
       <label className="field">
         <span>{t("checks.folder")}</span>

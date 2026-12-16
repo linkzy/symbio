@@ -823,7 +823,7 @@ export class Team implements TeamCore {
   }
 
   /** core proposes a project check (checks.ts); it runs once the human approves it in the project's settings. */
-  async proposeCheck(project: Project, input: { name: string; command: string; folder?: unknown; timeout?: unknown }, why?: string): Promise<string> {
+  async proposeCheck(project: Project, input: { name: string; command: string; pages?: unknown; folder?: unknown; timeout?: unknown }, why?: string): Promise<string> {
     const existing = project.checks ?? [];
     if (existing.some((c) => c.name.toLowerCase() === input.name.trim().toLowerCase())) {
       throw new Error(`There is already a check named "${input.name.trim()}".`);
@@ -836,7 +836,10 @@ export class Team implements TeamCore {
       from: this.coordinator(project)?.id ?? "symbio",
       to: "human",
       kind: "system",
-      text: `Proposed a check, "${check.name}": \`${check.command}\`${check.folder ? ` (in ${check.folder})` : ""}.${why ? ` ${why}` : ""} ` +
+      text:
+        `Proposed a check, "${check.name}": ` +
+        (check.pages?.length ? `screenshots of ${check.pages.join(", ")}${check.command ? `, served by \`${check.command}\`` : ""}` : `\`${check.command}\``) +
+        `${check.folder ? ` (in ${check.folder})` : ""}.${why ? ` ${why}` : ""} ` +
         "Approve it in the project's settings → Checks.",
     });
     return `Proposed "${check.name}". It runs once the human approves it (they see it in the project's settings); you don't need to remind them.`;

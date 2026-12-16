@@ -968,19 +968,22 @@ const proposeCheck: Tool = {
   description:
     "Propose a project check for the human to approve: a command Symbio runs itself in a helper's folder when it reports a task " +
     "and before its work is merged (a build, tests, a spellcheck, a link check, a render…). It must finish on its own and exit " +
-    "with 0 when all is well. Symbio runs it only once the human approves it.",
+    "with 0 when all is well. Symbio runs it only once the human approves it. For work with a screen (a site, an app), a visual " +
+    "check: give `pages` and Symbio opens each in a headless browser and shares a screenshot as the task's evidence (the command, " +
+    "if any, serves them meanwhile, e.g. 'npm run dev'; it's stopped after).",
   inputSchema: obj(
     {
       name: str("Short name, e.g. 'tests'"),
-      command: str("The command, run by the system shell, e.g. 'npm test'"),
+      command: str("The command, run by the system shell, e.g. 'npm test'. In a visual check, what serves the pages (empty: nothing to start)"),
+      pages: { type: "array", items: { type: "string" }, description: "A visual check's pages: URLs (e.g. http://localhost:5173/) or files relative to the folder (e.g. index.html)" },
       folder: str("Optional: where it runs, relative to the helper's folder"),
       timeout: { type: "number", description: "Optional: time limit in seconds (default 600)" },
       why: str("Why it's worth running on every report, for the human"),
     },
-    ["name", "command"],
+    ["name"],
   ),
-  async run({ name, command, folder, timeout, why }, { team, project }) {
-    return team.proposeCheck(project, { name: String(name), command: String(command), folder, timeout }, why ? String(why) : undefined);
+  async run({ name, command, pages, folder, timeout, why }, { team, project }) {
+    return team.proposeCheck(project, { name: String(name), command: String(command ?? ""), pages, folder, timeout }, why ? String(why) : undefined);
   },
 };
 
