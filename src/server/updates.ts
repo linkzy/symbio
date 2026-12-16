@@ -421,6 +421,16 @@ export const AGENT_UPDATES: AgentUpdate[] = [
       "(say which file and which names) instead of pasting it in the chat; you get a note with the names once they're set. " +
       "A helper is told when the human changes a file in its own copy.",
   },
+  {
+    id: "2026-12-16-closing-the-loop",
+    text:
+      "Pull requests: when one of you opens a pull request (github_api or azure_devops_api), Symbio watches its CI. If it fails, " +
+      "whoever opened it gets the failing checks and the end of the log (the task goes back to in progress): fix, commit and push " +
+      "again with git_push. When it passes, core is told. Put the plan task in its title (\"T3: …\"). The human can also start " +
+      "work from an issue: it arrives as their message, with the issue's text and comments; reference it in the pull request so " +
+      "it closes on merge. Visual checks: propose_check takes pages, and Symbio puts screenshots of them on the task as evidence " +
+      "(look at them with view_image). Small models: models the human marked small get small, narrow tasks; your brief says which.",
+  },
 ];
 
 /** Entries a project hasn't been told about yet. */

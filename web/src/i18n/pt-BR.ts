@@ -581,6 +581,7 @@ export const ptBR: Partial<Record<MessageKey, string>> = {
   "checks.dialogDesc": "Ela precisa terminar sozinha e sair com 0 quando está tudo certo.",
   "checks.name": "Nome",
   "checks.name.placeholder": "ex.: testes",
+  "checks.dialogDescVisual": "Capturas de tela das páginas, colocadas na tarefa como evidência. Falha quando uma página não abre.",
   "checks.kind": "O que verifica",
   "checks.kind.command": "Um comando",
   "checks.kind.visual": "Capturas de tela",

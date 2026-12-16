@@ -134,7 +134,7 @@ function CheckDialog({ check, busy, onClose, onSave }: { check: Check | null; bu
   return (
     <Dialog
       title={check ? t("checks.editTitle") : t("checks.newTitle")}
-      subtitle={t("checks.dialogDesc")}
+      subtitle={visual ? t("checks.dialogDescVisual") : t("checks.dialogDesc")}
       onClose={onClose}
       footer={
         <>

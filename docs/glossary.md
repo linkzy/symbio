@@ -54,7 +54,7 @@ and align the rest.
 | **Done when** | A task's acceptance criteria: what the helper reports against and the review checks | Pronto quando | `doneWhen`, `done_when` |
 | **briefing** | The questions about one feature, asked together before work starts; the answers become its spec. Not "grilling" or "interview" | briefing | `start_briefing`, `Briefing`, `briefings.json` |
 | **spec** | A feature's document of what the human decided (often a briefing's result, in `docs/specs/`); its tasks link to it | especificação | `Task.spec` |
-| **check** | A command Symbio runs itself on a helper's work (build, tests, spellcheck…) when it reports a task and before a merge; the human approves each | verificação | `Project.checks`, `checks.ts`, `propose_check` |
+| **check** | A command Symbio runs itself on a helper's work (build, tests, spellcheck…), or screenshots of its pages (a visual check), when it reports a task and before a merge; the human approves each | verificação | `Project.checks`, `checks.ts`, `propose_check` |
 | **reviewer** | A one-off helper that checks a task's work against *Done when*, the rules and the glossary, and gives a verdict | revisor | `Agent.reviewer`, `team/verify.ts`, `request_review`, `submit_review` |
 | **autonomy** | How much core decides on its own (a project setting): *Decide and tell me*, or *Ask me and wait* | autonomia (*Decida e me avise* / *Pergunte e espere*) | `Project.autonomy` (`"decide"` / `"ask"`) |
 | **decision** | What an agent decided meanwhile, shown in Needs you for the human to keep or change | decisão | `Question.decided` |

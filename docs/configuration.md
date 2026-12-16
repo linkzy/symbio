@@ -35,6 +35,11 @@ All optional, set as environment variables:
 | `SYMBIO_AUTOSTOP_TICK_MS` | `15000` | How often that's checked |
 | `SYMBIO_AUTOSTOP_DEBUG` | | `1`: log each of those checks (what keeps Symbio on) |
 | `SYMBIO_NOTIFY_TICK_MS` | `60000` | How often quiet hours are checked: when they end (or are turned off), what was held is sent |
+| `SYMBIO_BROWSER` | Edge or Chrome | The browser visual checks take screenshots with (a Chrome, Edge or Chromium executable) |
+| `SYMBIO_PR_POLL_MS` | `60000` | How often the checks of the pull requests the team opened are read |
+| `SYMBIO_PR_NO_CHECKS_MS` | `600000` | A pull request with no check this long after its latest commit counts as having none |
+| `SYMBIO_GITHUB_API_URL` | `https://api.github.com` | Where GitHub's API is (the tests use a stand-in) |
+| `SYMBIO_AZURE_DEVOPS_URL` | `https://dev.azure.com` | Where Azure DevOps' API is (the tests use a stand-in) |
 
 ## Where your data lives
 

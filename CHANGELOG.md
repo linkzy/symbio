@@ -5,6 +5,22 @@ versions follow [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+- **CI that sends the work back** ([#85](https://github.com/linkzy/symbio/issues/85)). Symbio watches the pull requests
+  the team opens on GitHub or Azure DevOps. When their checks fail, whoever opened it gets the failing checks and the end
+  of the log (a GitHub Actions job's, or an Azure Pipelines step's), and its task goes back to in progress; when they
+  pass, core is told. The task shows its pull requests and how CI went. A merge or close ends the watch.
+- **Start from an issue** ([#86](https://github.com/linkzy/symbio/issues/86)). A new button in core's chat box: pick an
+  open issue of the repository the project pushes to, or paste a link to a GitHub issue or an Azure DevOps work item.
+  core gets its text and comments as the brief, with a link back, and is told how to reference it in the pull request so
+  it closes on merge.
+- **Visual checks** ([#87](https://github.com/linkzy/symbio/issues/87)). A project check can take screenshots instead
+  of running a command: Symbio starts what serves the pages (if anything), opens each in your Edge or Chrome in
+  headless mode, and puts the screenshots on the task as evidence, for the reviewer and for you. A page that can't be
+  opened sends the task back. core can propose one.
+- **Small tasks for small models** ([#88](https://github.com/linkzy/symbio/issues/88)). A feather in a project's models
+  marks the small ones (local providers' start marked): core plans smaller, narrower tasks for helpers on them, with the
+  context in the description, and keeps the planning on its own model; a helper on one asks for a split instead of
+  pushing on.
 - **Projects listed by name**, on the home page and in the project switcher, so one is easy to find among
   many (they were in the order they were created).
 

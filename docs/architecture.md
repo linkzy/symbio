@@ -109,6 +109,8 @@ Browser UI (React)  ⇄  Symbio server (Node, Hono)  ⇄  opencode serve (OpenCo
 | `team/usage.ts`, `team/processes.ts`, `team/loop-guard.ts` | Token usage per agent; agents' background processes; the message limit between two agents |
 | `team/start-offer.ts` | How work starts in a light project: core's offer (`offer_start`), the human's pick, and going ahead when nobody picks in a project that lets core decide |
 | `schedule.ts`, `team/schedules.ts` | Scheduled jobs: their schedules (next run, in words, checked), kept in `.symbio/schedules.json`; running them when due (core woken with the job), skipping and reporting |
+| `team/pull-requests.ts` | Pull requests the team opened (`Project.pullRequests`): their checks on GitHub or Azure DevOps read every minute; a failing CI back to whoever opened it with the end of a log, a passing one to core |
+| `issues.ts` | Starting from an issue: GitHub issues and Azure DevOps work items read with a project's connection (by link, or listed from the repositories it pushes to), turned into core's brief |
 | `allowance.ts` | Subscription allowances read live (OpenCode Go's usage endpoint, with a key from the vault), kept a week, and each meter's pace and forecast |
 | `usage-ledger.ts` | Every project's use per local day and model (`~/.symbio/usage-daily.json`, 60 days), from the running totals once a minute |
 | `peak.ts` | Peak hours per provider (`~/.symbio/peak-hours.json`, `PeakBook`), known schedules (`PEAK_PRESETS`), whether a time is in them |
@@ -122,7 +124,7 @@ Browser UI (React)  ⇄  Symbio server (Node, Hono)  ⇄  opencode serve (OpenCo
 | `machine.ts` | This computer: agents' work at below-normal priority (the runtime's process, inherited by what it starts), the programs agents started (under a runtime's shells, tracked after their parent exits, with who started each) to list and stop by pid, and the load guard (CPU and free memory sampled every 15 s; overloaded → the human and core are told, and messages between agents wait if the human chose so). Settings in `machine.json` |
 | `housekeeping.ts` | Daily: backups of Symbio's state (`~/.symbio/backups`), commits no remote has, build outputs piling up in helpers' folders |
 | `plan.ts` | The plan and its tasks (`plan.json`) |
-| `checks.ts` | Project checks: validating the human's, running them in a folder (shell, low priority, time limit, process tree stopped past it), what a helper is told when they fail |
+| `checks.ts` | Project checks: validating the human's, running them in a folder (shell, low priority, time limit, process tree stopped past it), visual checks (screenshots with the computer's Chrome or Edge, headless), what a helper is told when they fail |
 | `questions.ts` | The team's questions for the human and their answers (`questions.json`), and briefings (`briefings.json`) |
 | `costs.ts` | Token usage per agent and model, model prices (`~/.symbio/prices.json`, and the runtimes' catalogs: `Pricing`) and estimated cost |
 | `assets.ts` | Shared-asset register: holders, queues, history, merge-time checks (`assets.json`) |

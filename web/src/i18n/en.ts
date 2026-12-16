@@ -580,6 +580,7 @@ export const en = {
   "checks.dialogDesc": "It must finish on its own, and exit with 0 when all is well.",
   "checks.name": "Name",
   "checks.name.placeholder": "e.g. tests",
+  "checks.dialogDescVisual": "Screenshots of the pages, put on the task as evidence. It fails when a page can't be opened.",
   "checks.kind": "What it checks",
   "checks.kind.command": "A command",
   "checks.kind.visual": "Screenshots",

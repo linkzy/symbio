@@ -187,6 +187,9 @@ project the connections it needs.
 - **Approvals** for remote actions are stored in `~/.symbio/approvals/`, outside the project, so an
   agent can't edit what you're about to approve. A connection set to **Ask me** makes every action
   wait for your approval; read-only API calls (GET, GitHub or Azure DevOps) don't need approval.
+  Symbio's own reads with a project's connection don't either, and aren't logged: the checks of the
+  pull requests its agents opened (every minute while they're open), and the issue you start from
+  (or the open ones listed to pick from). Listing work items is a query sent by POST; it only reads.
   When you approve you can also **allow the agent on that connection for a while** (30 minutes to
   until you stop it): its actions there run without asking, each one still logged in Messages, and
   Project settings → Connections lists who's allowed until when, with **Stop**; pausing the team

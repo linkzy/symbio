@@ -78,7 +78,9 @@
 - **Checks Symbio runs itself.** Commands you approve in the project's settings (a build, tests, a
   spellcheck, a link check…) run on a helper's work when it reports a task, and again before it's
   merged if it changed since. A failure goes back to the helper with the output, without taking
-  core's or your attention; core can propose checks for you to approve.
+  core's or your attention; core can propose checks for you to approve. For work with a screen (a
+  site, an app), a visual check takes screenshots of its pages with your Edge or Chrome and puts them
+  on the task, so the reviewer and you see the result, not only the diff.
 - **A reviewer before core.** A fresh helper that didn't do the work checks it against its *Done
   when*, the rules and the glossary, and can't change it: core asks for one on big or risky tasks,
   or you require one for every task. Its findings go back to the helper and show on the task.
@@ -101,6 +103,12 @@
   see. Each connection can require your approval for every action; when it does, you can approve
   several at once, let an agent act without asking for a while, or always allow plain server
   commands like one (`systemctl status *`).
+- **CI that sends the work back.** Symbio watches the pull requests the team opens. When CI fails,
+  the work goes back to whoever opened it with the failing checks and the end of the log, to fix and
+  push again; when it passes, core is told. The task shows its pull requests and how CI went.
+- **Start from an issue.** In core's chat box, pick an open issue of the repository the project
+  pushes to, or paste a link to a GitHub issue or an Azure DevOps work item: core gets its text and
+  comments as the brief, and the pull request closes it.
 - **Resilient.** A supervisor restarts the agent runtime if it crashes, a watchdog unsticks hung agents, and
   when a model fails (quota, outage) the agent switches to the next allowed model and carries on. Want
   an agent to stay on its model (say, to see how that model does)? Pin it in its chat: it then waits and
@@ -146,6 +154,9 @@
   hours are a preset), then mark with the clock which of a project's models to avoid then. During
   them, agents move to another model at the end of their turn (pinned ones wait), and go back when
   they end: leave the team running overnight without paying peak prices.
+- **Small models get small tasks.** Mark a project's small models with the feather (local ones,
+  from Ollama or LM Studio, start marked): core plans smaller, narrower tasks for helpers on them,
+  and keeps the planning on its own stronger model.
 - **Budgets.** A spending limit per project, for the whole project and per day. Near a limit you
   and core are told (core then spends carefully); at the limit Symbio pauses the team. A daily pause
   ends by itself the next day, raising the limit resumes the team, and resuming it past the limit

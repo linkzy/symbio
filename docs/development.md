@@ -232,6 +232,11 @@ makes it fail). Where the runtimes word things differently for the model (a
 refused call, an answered question, how a tool call is written), the harness has helpers
 (`refused`, `answered`, `RUNTIME`).
 
+GitHub and Azure DevOps are stand-ins too (`tests/fake-forge.ts`, given with `SYMBIO_GITHUB_API_URL`
+and `SYMBIO_AZURE_DEVOPS_URL`): pull requests and their checks, issues and work items, which a test
+moves along by changing its `state`. Visual checks use the machine's Edge or Chrome; their tests are
+skipped where there's none.
+
 The script is written in the messages. A line `@<agent> <step>` is run by that agent (`core`, or a
 helper's name), so a task given to a helper can carry the helper's own lines:
 

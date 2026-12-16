@@ -165,6 +165,13 @@ being merged (unless core forces the merge).
   between turns (from `wake` before its next prompt, or at the next check once idle), remembering
   `agent.peakFrom`, and brings it back when the hours end; a pinned one (or one with nothing else) is
   held (`budgetHeld`) and finishes its current turn. Every agent's brief lists the avoided models.
+- **Small models** (the feather in a project's models: `Project.smallModels`; a local provider's,
+  such as Ollama or LM Studio, start marked): when some of the helpers' models are small, core's
+  brief (point 3) has it plan small tasks for them (one change in one place, a short *Done when*,
+  the context in the description), sending larger ones to helpers on the other models; when all
+  are, it plans everything that way. It keeps the planning, reviewing and merging on its own model.
+  A helper on a small model is told to report a task that turns out bigger as *blocked* and ask
+  for a split (its brief is refreshed when it moves onto or off one).
 - **Helpers at a time** (Project settings → Team; `Project.maxHelpers`): `spawn_agent` refuses a helper
   past it (helpers not stopped count; one-off reviewers don't; the human can still create one past it),
   saying to reuse one (`assign_task`) or stop one first. core's brief states it.
@@ -219,6 +226,24 @@ being merged (unless core forces the merge).
   to core with the checks that passed. `merge_work` runs them again unless they passed on that exact
   state of the helper's folder (its commit and uncommitted changes); failing, it refuses to merge
   unless `force` (the human is told). The latest run shows on the task (`Task.checks`).
+  A **visual check** (`Check.pages`) takes screenshots instead of running a command: Symbio starts
+  its command, if any (what serves the pages, e.g. `npm run dev`; stopped after), waits for each
+  page (a URL, or a file in the helper's folder) and takes a picture of it with the computer's
+  Chrome or Edge in headless mode (its own throwaway profile; `SYMBIO_BROWSER` picks another). The
+  pictures go to `.symbio/screenshots/<task>/` and are shared as the task's evidence, so the
+  reviewer (told to look with `view_image`) and the human see the result, not only the diff. A page
+  that can't be opened fails the check.
+- **Pull requests** (`Project.pullRequests`, `team/pull-requests.ts`): when an agent opens one
+  (`github_api` POST `/repos/{owner}/{repo}/pulls`, or `azure_devops_api` POST
+  `…/_apis/git/repositories/{repo}/pullrequests`), Symbio watches it, linked to the plan task its
+  title names ("T3: …") or the helper's latest one. Every minute (settled ones less often) it reads
+  the pull request and the checks on its latest commit with the same connection: GitHub's check runs
+  and commit statuses, or Azure Pipelines builds and pull request statuses. When they fail, whoever
+  opened it (core if they're stopped) gets the failing checks and the end of a log (a GitHub Actions
+  job's, or the failing step of a build), and the task goes back to *in progress*; when they pass,
+  core is told (and the opener, if it had failed). Each result is said once per commit; a push
+  starts again. A merge or close ends the watch (core gets a note); so do 14 days. The task shows its
+  pull requests and their CI.
 - **Reviewers** (`Agent.reviewer`, `team/verify.ts`): a fresh, one-off helper (`review-t3`) that checks
   a task in review against its *Done when*, the rules and the glossary, with the review skill. It
   works in the folder of the helper who did the task (its own copy, or the project folder) and its
@@ -301,7 +326,7 @@ core only:
 | `clean_build_outputs` | Delete an idle helper's git-ignored build folders (bin, obj, node_modules…) to free disk space |
 | `merge_work` | Merge a helper's committed work; refuses ungranted asset changes (only the helper's own: compared from where its branch last met the project), or failing checks, unless forced. Its answer lists the tasks that could start now and the helpers with nothing under way |
 | `request_review` | Start a reviewer on a task in review (optionally with what to look at) |
-| `propose_check` | Propose a check (name, command, folder, time limit) for the human to approve |
+| `propose_check` | Propose a check (name, command, folder, time limit; or pages to take screenshots of) for the human to approve |
 | `schedule_job` | Set up recurring (or one-off) work the human asked for: a title, instructions to start from alone, and when (`every` hours / day / week / month / once, with `at`, `days`, `day`, `interval`, `date`; the computer's time). In a project that asks, the human approves it first |
 | `list_jobs` / `change_job` / `remove_job` | The scheduled jobs (schedule, state, next run, last result); change one's title, instructions or schedule, or pause / resume it; remove one |
 | `report_job` | How a run went: done or failed, and a summary for the human |

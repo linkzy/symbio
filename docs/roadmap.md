@@ -54,14 +54,14 @@ happening and come back: nothing that looks stuck, broken or left running.
 - **Progress in the one-line installers** ([#83](https://github.com/linkzy/symbio/issues/83)): long steps (the
   Visual C++ runtime, git, npm) show they're alive.
 
-**Closing the loop** (from what people building with OpenCode ask for): less waiting on the human
+✅ **Closing the loop** (done, unreleased; from what people building with OpenCode ask for): less waiting on the human
 between the plan and the merged work, without giving up the plan you approve.
 - **Failing CI on a pull request sends the work back** ([#85](https://github.com/linkzy/symbio/issues/85)) to be
   fixed and pushed again; passing CI is reported.
 - **Start from an issue** ([#86](https://github.com/linkzy/symbio/issues/86)) in GitHub or Azure DevOps: it becomes
   the brief, and the pull request closes it.
 - **A visual check for work with a screen** ([#87](https://github.com/linkzy/symbio/issues/87)): screenshots of the
-  pages as evidence, for the reviewer and the human.
+  pages as evidence, for the reviewer and the human (a recording of a scripted path: later).
 - **Smaller tasks for helpers on smaller models** ([#88](https://github.com/linkzy/symbio/issues/88)), planned on
   core's stronger model.
 
