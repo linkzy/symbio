@@ -962,7 +962,11 @@ export const api = {
   copilotSignIn: () => call<RuntimeView>("POST", "/runtimes/copilot/sign-in"),
   cancelCopilotSignIn: () => call<RuntimeView>("DELETE", "/runtimes/copilot/sign-in"),
   models: (runtime?: RuntimeKind) => call<ModelInfo[]>("GET", `/models${runtime ? `?runtime=${runtime}` : ""}`),
-  projects: () => call<Project[]>("GET", "/projects"),
+  // By name, so a project is easy to find among many (case and accents aside; "2" before "10").
+  projects: () =>
+    call<Project[]>("GET", "/projects").then((list) =>
+      list.sort((a, b) => a.name.localeCompare(b.name, undefined, { sensitivity: "base", numeric: true })),
+    ),
   project: (id: string) => call<Project>("GET", `/projects/${id}`),
   inspect: (dir: string) => call<Inspection>("GET", `/inspect?dir=${encodeURIComponent(dir)}`),
   installGit: () => call<{ ok: true }>("POST", "/git/install"),

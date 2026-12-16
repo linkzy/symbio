@@ -74,12 +74,24 @@ test("Settings in groups: one click to each, the address keeps the group through
   assert.deepEqual((page as any).errors, []);
 });
 
-test("the project switcher: other projects, all projects, a new project", async () => {
+test("the project switcher: other projects, all projects, a new project; both lists by name", async () => {
   const a = (await symbio.call("GET", "/projects")).find((p: any) => p.name === "Nav check") ?? (await projectWithCore(symbio, "Nav check")).project;
   const { project: b } = await projectWithCore(symbio, "Second project");
+  // Created after the others, but listed first: by name, whatever the case.
+  await projectWithCore(symbio, "alpha project");
+  const byName = (names: string[]) => [...names].sort((x, y) => x.localeCompare(y, undefined, { sensitivity: "base", numeric: true }));
   const { page } = await openPage(symbio);
+  await page.goto(`${symbio.base}/#/`);
+  await page.locator(".project-row").first().waitFor();
+  const home = await page.locator(".project-row .project-name").allInnerTexts();
+  assert.equal(home[0], "alpha project");
+  assert.deepEqual(home, byName(home));
   await page.goto(`${symbio.base}/#/p/${a.id}`);
   await page.locator(".switcher-button").click();
+  await page.locator(".menu-list.left button[role='menuitem']").first().waitFor();
+  const menu = await page.locator(".menu-list.left button[role='menuitem'] .ellipsis").allInnerTexts();
+  assert.equal(menu[0], "alpha project");
+  assert.deepEqual(menu, byName(menu));
   await page.locator(".menu-list.left button", { hasText: "Second project" }).click();
   await until("the other project", () => hash(page.url()) === `#/p/${b.id}`);
   await page.locator(".switcher-button").click();

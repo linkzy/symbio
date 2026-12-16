@@ -5,6 +5,9 @@ versions follow [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+- **Projects listed by name**, on the home page and in the project switcher, so one is easy to find among
+  many (they were in the order they were created).
+
 ## [0.48.0]
 
 - **`sym` with another program on Symbio's port** says so at once (and how to use another port, as typed in
