@@ -47,7 +47,12 @@ export interface Agent {
    * Used while its model takes that level; otherwise the model's default. Set by the human or core.
    */
   effort?: { level: string; by: "human" | "coordinator" } | null;
-  /** A pinned agent waiting for its model to respond again: the next retry, which one, since when. */
+  /**
+   * Its conversation no longer fits any model it may use (team/fallback.ts): the human chooses in
+   * Needs you between a fresh session, waiting for `from` (when it failed for other reasons: `canWait`), or another model.
+   */
+  tooLarge?: { from: string; tokens: number | null; why: string; at: number; canWait: boolean } | null;
+  /** Waiting for its model to respond again (pinned, or it couldn't be reached): the next retry, which one, since when. */
   modelWait?: { until: number; attempt: number; since: number; error: string; alerted?: boolean } | null;
   /**
    * Held because it can't use its model now (the budget, team/budget.ts, or its peak hours, team/peak.ts)

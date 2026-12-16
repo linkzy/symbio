@@ -186,7 +186,8 @@ export function RetryIn({ until }: { until: number }) {
 }
 
 /** A pinned agent waiting for its model (not one stuck because every model failed). */
-export const waitsForPinnedModel = (a: { modelPinned?: unknown; modelWait?: unknown; problem?: string | null }) => !!(a.modelPinned && a.modelWait && a.problem);
+/** Waiting for its model to answer again (pinned to it, or it couldn't be reached): not stuck, it retries by itself. */
+export const waitsForPinnedModel = (a: { modelWait?: unknown; problem?: string | null; tooLarge?: unknown }) => !!(a.modelWait && a.problem && !a.tooLarge);
 
 /** Copies text; the fallback covers pages not opened over https (Symbio from a phone on the network has no Clipboard API there). */
 export async function copyToClipboard(text: string) {

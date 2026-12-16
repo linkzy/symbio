@@ -55,7 +55,8 @@ const MODELS = [
       { id: "high", settings: { reasoningEffort: "high" } },
     ],
   },
-  { providerID: "fake", id: "scripted-2", name: "Scripted 2", cost: { input: 1, output: 2 }, limit: { context: 200000 } },
+  // A bigger context than "scripted": where a conversation that outgrew it goes (team/fallback.ts).
+  { providerID: "fake", id: "scripted-2", name: "Scripted 2", cost: { input: 1, output: 2 }, limit: { context: 1000000 } },
   { providerID: "fake", id: "unavailable", name: "Unavailable", cost: { input: 0, output: 0 }, limit: { context: 200000 } },
   { providerID: "fake", id: "flaky", name: "Flaky", cost: { input: 0, output: 0 }, limit: { context: 200000 } },
   // No price, like a custom provider's model (budgets can't count it); only for the tests that ask for it.
@@ -302,6 +303,13 @@ async function drain(session) {
         session.flakyFailed = true;
         outcome = "failed";
         error = { type: "provider.error", status: 503, message: "Service overloaded, try again later" };
+        break;
+      }
+      // "@name fail <message>": the provider fails this turn with that message (a network error, a full context…).
+      const fail = stepsFor(session, item.payload.text).find((s) => s.kind === "fail");
+      if (fail) {
+        outcome = "failed";
+        error = { type: "provider.error", message: fail.rest };
         break;
       }
       if (item.type === "synthetic" && !item.resume) continue;

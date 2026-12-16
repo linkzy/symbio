@@ -12,8 +12,20 @@ export const levelError = (model: string, level: string, levels: string[]) =>
     ? `${model} doesn't take the reasoning effort "${level}". Its levels: ${levels.join(", ")}.`
     : `${model} has no reasoning effort levels to choose.`;
 
+/**
+ * A model's context window from a runtime's catalog: OpenCode's limit.context; Copilot's
+ * capabilities.limits (the prompt's limit when it gives one: what the conversation must fit in).
+ */
+export function catalogLimit(raw: any): number | null {
+  const limits = raw?.capabilities?.limits;
+  const n = Number(raw?.limit?.context) || Number(limits?.max_prompt_tokens) || Number(limits?.max_context_window_tokens);
+  return n > 0 ? n : null;
+}
+
 export class Efforts {
   private readonly levelCache = new Map<RuntimeKind, { at: number; levels: Map<string, string[]>; limits: Map<string, number> }>();
+  /** Context windows the runtimes reported while agents used a model (Claude Code and Codex don't list them). */
+  private readonly seenLimits = new Map<string, number>();
 
   constructor(private readonly team: TeamCore) {}
 
@@ -26,8 +38,10 @@ export class Efforts {
         cache = {
           at: Date.now(),
           levels: new Map(models.map((m) => [`${m.providerID}/${m.id}`, m.efforts ?? []])),
-          // OpenCode's catalog gives each model's context window as limit.context.
-          limits: new Map(models.flatMap((m) => (Number(m.raw?.limit?.context) > 0 ? [[`${m.providerID}/${m.id}`, Number(m.raw.limit.context)] as const] : []))),
+          limits: new Map(models.flatMap((m) => {
+            const limit = catalogLimit(m.raw);
+            return limit ? [[`${m.providerID}/${m.id}`, limit] as const] : [];
+          })),
         };
         this.levelCache.set(runtime.kind, cache);
       }
@@ -35,10 +49,15 @@ export class Efforts {
     return cache?.levels.get(model) ?? [];
   }
 
-  /** A model's context window in tokens, when the runtime's catalog says (null otherwise). */
+  /** A model's context window in tokens, when the runtime's catalog says or an agent's use showed it (null otherwise). */
   async limitOf(runtime: AgentRuntime, model: string): Promise<number | null> {
     await this.levelsOf(runtime, model);
-    return this.levelCache.get(runtime.kind)?.limits.get(model) ?? null;
+    return this.levelCache.get(runtime.kind)?.limits.get(model) ?? this.seenLimits.get(`${runtime.kind}:${model}`) ?? null;
+  }
+
+  /** A context window a runtime reported for a model while an agent used it. */
+  sawLimit(runtime: RuntimeKind, model: string, limit: number) {
+    if (limit > 0) this.seenLimits.set(`${runtime}:${model}`, limit);
   }
 
   /**

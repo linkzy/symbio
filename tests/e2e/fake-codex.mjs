@@ -360,6 +360,9 @@ async function runTurn(t, turn, user) {
     flakyFailed.add(t.id);
     return finish("failed", { message: "unexpected status 503 Service Unavailable: overloaded" });
   }
+  // "@name fail <message>": the provider fails this turn with that message (a network error, a full context…).
+  const fail = stepsFor(t, user.text).find((s) => s.kind === "fail");
+  if (fail) return finish("failed", { message: fail.rest });
   const run = t.running;
   run.steps.push(...stepsFor(t, user.text));
   if (!run.steps.length) run.steps.push({ kind: "say", rest: `Noted (${agentName(t)}): ${(user.text.split(/\r?\n/).find((l) => l.trim()) ?? "").slice(0, 80)}` });

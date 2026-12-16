@@ -1,7 +1,8 @@
 import { useEffect, useState } from "react";
 import { AnimatePresence, motion } from "motion/react";
 import { CheckCheck, CircleAlert, ClipboardList, KeyRound, MessageCircleQuestion, Plug, ShieldQuestion, ListChecks, Timer } from "lucide-react";
-import { api, subscribe, type Approval, type LoggedMessage, type PermissionRequest, type Plan, type Project, type Question, type Task } from "./api";
+import { api, subscribe, type Agent, type Approval, type LoggedMessage, type PermissionRequest, type Plan, type Project, type Question, type Task } from "./api";
+import { modelsForRole } from "./ModelPicker";
 import { Md } from "./files";
 import { OpenQuestions, useQuestions } from "./Questions";
 import { openQuestions } from "./Messages";
@@ -85,7 +86,8 @@ export function InboxDrawer({
   onOpenTab: (tab: "plan" | "settings") => void;
 }) {
   const { t } = useI18n();
-  const stuck = project.agents.filter((a) => a.problem && a.status !== "stopped" && !waitsForPinnedModel(a));
+  const stuck = project.agents.filter((a) => a.problem && a.status !== "stopped" && !waitsForPinnedModel(a) && !a.tooLarge);
+  const tooLarge = project.agents.filter((a) => a.tooLarge && a.status !== "stopped");
   const nameOf = (id: string) => project.agents.find((a) => a.id === id)?.name ?? id;
 
   return (
@@ -114,6 +116,10 @@ export function InboxDrawer({
             </div>
           </Item>
         )}
+
+        {tooLarge.map((a) => (
+          <TooLargeItem key={`too-large-${a.id}`} project={project} agent={a} />
+        ))}
 
         {plan?.status === "proposed" && (
           <Item key="plan" icon={<ClipboardList size={14} />} kind={t("work.inbox.plan")}>
@@ -230,6 +236,51 @@ function Item({
       </div>
       {children}
     </motion.div>
+  );
+}
+
+/** An agent whose conversation fits no model it may use: the human picks how it goes on (team/fallback.ts). */
+function TooLargeItem({ project, agent }: { project: Project; agent: Agent }) {
+  const { t } = useI18n();
+  const info = agent.tooLarge!;
+  const others = modelsForRole(project, agent.role).filter((m) => m !== info.from);
+  const [model, setModel] = useState(others[0] ?? "");
+  const [busy, setBusy] = useState(false);
+  const decide = (choice: "fresh" | "wait" | "model") => {
+    setBusy(true);
+    api
+      .decideTooLarge(project.id, agent.id, choice, choice === "model" ? model : undefined)
+      .catch((e) => alert(e.message))
+      .finally(() => setBusy(false));
+  };
+  return (
+    <Item icon={<CircleAlert size={14} style={{ color: "var(--red)" }} />} kind={t("work.inbox.tooLarge")} agent={agent.name} time={info.at}>
+      <div className="inbox-reason">{agent.problem ?? info.why}</div>
+      <div className="inbox-actions" data-testid="too-large">
+        <button className="btn primary sm" disabled={busy} onClick={() => decide("fresh")} title={t("work.inbox.tooLarge.freshHint")}>
+          {t("work.inbox.tooLarge.fresh")}
+        </button>
+        {info.canWait && (
+          <button className="btn sm" disabled={busy} onClick={() => decide("wait")} title={t("work.inbox.tooLarge.waitHint")}>
+            {t("work.inbox.tooLarge.wait", { model: info.from })}
+          </button>
+        )}
+        {others.length > 0 && (
+          <span className="row" style={{ gap: 6 }}>
+            <select value={model} onChange={(e) => setModel(e.target.value)} aria-label={t("work.inbox.tooLarge.model")}>
+              {others.map((m) => (
+                <option key={m} value={m}>
+                  {m}
+                </option>
+              ))}
+            </select>
+            <button className="btn sm" disabled={busy || !model} onClick={() => decide("model")}>
+              {t("work.inbox.tooLarge.model")}
+            </button>
+          </span>
+        )}
+      </div>
+    </Item>
   );
 }
 

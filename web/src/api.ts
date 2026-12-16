@@ -24,6 +24,8 @@ export interface Agent {
   reviewer?: { taskId: string; of: string; by: "coordinator" | "required"; done?: boolean };
   /** Pinned and waiting for its model: when the next retry is. */
   modelWait?: { until: number; attempt: number; since: number; error: string } | null;
+  /** Its conversation fits no model it may use: the human chooses (Needs you). */
+  tooLarge?: { from: string; tokens: number | null; why: string; at: number; canWait: boolean } | null;
   status: AgentStatus;
   problem?: string | null;
   usage?: { cost: number; input: number; output: number; reasoning: number; cacheRead: number; cacheWrite: number };
@@ -1198,6 +1200,8 @@ export const api = {
     call<Agent>("POST", `/projects/${projectId}/agents/${agentId}/skills`, { skills }),
   setDoneWhen: (projectId: string, taskId: string, doneWhen: string) =>
     call<Plan>("POST", `/projects/${projectId}/plan/tasks/${taskId}/done-when`, { doneWhen }),
+  decideTooLarge: (projectId: string, agentId: string, choice: "fresh" | "wait" | "model", model?: string) =>
+    call<{ ok: true }>("POST", `/projects/${projectId}/agents/${agentId}/too-large`, { choice, model }),
   setTaskPriority: (projectId: string, taskId: string, priority: TaskPriority) => call<Plan>("POST", `/projects/${projectId}/plan/tasks/${taskId}/priority`, { priority }),
   markTask: (projectId: string, taskId: string, review: boolean) => call<Plan>("POST", `/projects/${projectId}/plan/tasks/${taskId}/mark`, { review }),
   reviewTask: (projectId: string, taskId: string, decision: "approve" | "send-back", note?: string, attachments?: string[]) =>

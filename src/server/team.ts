@@ -1920,6 +1920,7 @@ export class Team implements TeamCore {
   /** How big an agent's conversation is now (kept on the agent, saved with its next change). */
   private async contextChanged(project: Project, agent: Agent, tokens: number, limit: number | null) {
     const runtime = this.runtimes.get(runtimeOf(agent));
+    if (limit) this.efforts.sawLimit(runtimeOf(agent), agent.model, limit);
     const known = limit ?? (runtime ? await this.efforts.limitOf(runtime, agent.model).catch(() => null) : null);
     agent.context = { tokens, limit: known, at: Date.now() };
     bus.publish({ type: "agent.context", projectId: project.id, agentId: agent.id, context: agent.context });

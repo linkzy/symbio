@@ -336,17 +336,19 @@ export function Chat({ project, agent }: { project: Project; agent: Agent }) {
             <strong>{t("chat.waitingModel.title", { model: agent.model })}</strong>{" "}
             <span className="muted">
               {/* keep RetryIn element */}
-              {t("chat.waitingModel.desc").split("{until}")[0]}
+              {t(agent.modelPinned ? "chat.waitingModel.desc" : "chat.waitingModel.descUnreachable").split("{until}")[0]}
               <RetryIn until={agent.modelWait!.until} />
-              {t("chat.waitingModel.desc").split("{until}")[1] ?? ""}
+              {t(agent.modelPinned ? "chat.waitingModel.desc" : "chat.waitingModel.descUnreachable").split("{until}")[1] ?? ""}
             </span>
           </div>
           <button className="btn sm" onClick={() => api.retryModels(project.id).catch((e) => alert(e.message))}>
             {t("common.retryNow")}
           </button>
-          <button className="btn sm ghost" onClick={() => api.pinAgentModel(project.id, agent.id, false).catch((e) => alert(e.message))}>
-            {t("chat.pin.unpin")}
-          </button>
+          {agent.modelPinned && (
+            <button className="btn sm ghost" onClick={() => api.pinAgentModel(project.id, agent.id, false).catch((e) => alert(e.message))}>
+              {t("chat.pin.unpin")}
+            </button>
+          )}
         </div>
       )}
       <div className="chat-head">

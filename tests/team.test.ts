@@ -292,6 +292,44 @@ test("a conversation too large to send gets one fresh session, then an alert ins
   assert.ok(log.some((m: any) => m.kind === "alert" && /too large to send/.test(m.text)), "the human is told");
 });
 
+test("model fallback: an unreachable model is tried again first; another one must hold the conversation, or the human chooses", async () => {
+  const { project, team, calls, store, writer } = await setup();
+  project.allowedModels = ["p/m", "p/small", "p/big"];
+  writer.sessionId = "ses_fit_writer";
+  // Context windows as the runtime's catalog gives them.
+  (team as any).runtime.listModels = async () =>
+    [["m", 200_000], ["small", 32_000], ["big", 1_000_000]].map(([id, context]) => ({ providerID: "p", id, name: id, efforts: [], raw: { limit: { context } } }));
+  const { fitting, NETWORK_RETRY_SECONDS } = await import("../src/server/team/fallback.js");
+  assert.deepEqual(fitting(["a", "b", "c"], new Map([["a", 1000], ["b", null], ["c", 50_000]]), 10_000), { fits: ["c", "b"], tooSmall: ["a"] });
+
+  // Couldn't reach the provider: the same model, again, a few times; then another one.
+  const offline = { type: "provider.error", message: "getaddrinfo ENOTFOUND api.example.invalid" };
+  for (let i = 0; i < NETWORK_RETRY_SECONDS.length; i++) {
+    await team.fallback.onFailure(project, writer, offline);
+    assert.equal(writer.model, "p/m", `still on its model (try ${i + 1})`);
+    assert.ok(writer.modelWait, "waiting to try it again");
+    await team.fallback.retryPinned(project.id, writer.id);
+    assert.match(prompts(calls, "ses_fit_writer").at(-1)!.body, /trying your model p\/m again/);
+  }
+  writer.context = { tokens: 100_000, limit: 200_000, at: Date.now() };
+  await team.fallback.onFailure(project, writer, offline);
+  assert.equal(writer.model, "p/big", "the model whose context holds the conversation, not p/small");
+  team.fallback.cancelRetry(writer.id);
+
+  // The conversation outgrew p/big, and nothing is bigger: the human chooses; retrying all models doesn't touch it.
+  await team.fallback.onFailure(project, writer, { type: "provider.error", status: 400, message: "Upstream request failed: [400003] Input tokens exceed the model context limit" });
+  assert.equal(writer.model, "p/big");
+  assert.equal(writer.tooLarge?.from, "p/big");
+  assert.equal(writer.tooLarge?.canWait, false, "waiting won't make it fit");
+  assert.ok((await store.readMessages(project)).some((m: any) => m.kind === "alert" && /no longer fits p\/big's context/.test(m.text)));
+  assert.deepEqual(await team.fallback.resumeStuck(project, true), []);
+  await assert.rejects(team.fallback.decideTooLarge(project, writer, "wait"), /Waiting won't help/);
+  await team.fallback.decideTooLarge(project, writer, "model", "p/m");
+  assert.equal(writer.model, "p/m");
+  assert.equal(writer.tooLarge, null);
+  assert.match(prompts(calls, "ses_fit_writer").at(-1)!.body, /the human switched you to p\/m/);
+});
+
 test("a question stays open while messages arrive, and the watchdog never interrupts it", async () => {
   const { project, team, calls, core, writer } = await setup();
   const runtime = (team as any).runtime;

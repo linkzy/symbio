@@ -354,11 +354,13 @@ class FakeQuery {
         this.emit({ type: "system", subtype: "init", model: this.model, cwd: this.session.directory });
         const known = MODELS.some((m) => m.value === this.model);
         const flaky = this.model === "flaky" && !flakyFailed.has(this.session.id);
-        if (this.model === "unavailable" || !known || flaky) {
+        // "@name fail <message>": the provider fails this turn with that message (a network error, a full context…).
+        const fail = this.stepsFor(typeof item.content === "string" ? item.content : (item.content ?? []).map((c) => c.text ?? "").join("\n")).find((s) => s.kind === "fail");
+        if (this.model === "unavailable" || !known || flaky || fail) {
           // Like the real one: Claude Code's own message, then a failed result; the prompt stays.
           if (flaky) flakyFailed.add(this.session.id);
-          const text = flaky ? "API Error: 529 Overloaded" : `API Error: model "${this.model}" not found`;
-          const m = { type: "assistant", uuid: randomUUID(), error: flaky ? "overloaded" : "model_not_found", message: { id: randomUUID(), model: "<synthetic>", role: "assistant", content: [{ type: "text", text }] } };
+          const text = fail ? `API Error: ${fail.rest}` : flaky ? "API Error: 529 Overloaded" : `API Error: model "${this.model}" not found`;
+          const m = { type: "assistant", uuid: randomUUID(), error: fail ? "unknown" : flaky ? "overloaded" : "model_not_found", message: { id: randomUUID(), model: "<synthetic>", role: "assistant", content: [{ type: "text", text }] } };
           this.record(m);
           this.emit(m);
           this.emit({ type: "result", subtype: "success", is_error: true, result: text, num_turns: 1, user_message_uuid: item.uuid });

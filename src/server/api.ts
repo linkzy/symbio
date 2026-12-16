@@ -1104,6 +1104,20 @@ export function createApi(store: Store, runtime: OpencodeRuntime, team: Team, co
   });
 
   /** "Retry now" for agents stuck because every model failed (e.g. after a quota reset). */
+  // An agent whose conversation fits no model: the human's choice (team/fallback.ts).
+  api.post("/projects/:id/agents/:agentId/too-large", async (c) => {
+    const project = withProject(c.req.param("id"));
+    const agent = withAgent(project, c.req.param("agentId"));
+    const { choice, model } = await c.req.json<{ choice?: string; model?: string }>();
+    if (choice !== "fresh" && choice !== "wait" && choice !== "model") return c.json({ error: 'choice is "fresh", "wait" or "model".' }, 400);
+    try {
+      await team.fallback.decideTooLarge(project, agent, choice, model);
+    } catch (err) {
+      return c.json({ error: (err as Error).message }, 400);
+    }
+    return c.json({ ok: true });
+  });
+
   api.post("/projects/:id/retry-models", async (c) => {
     const project = withProject(c.req.param("id"));
     return c.json({ resumed: await team.fallback.resumeStuck(project, true) });

@@ -24,8 +24,9 @@ import { createInterface } from "node:readline";
 
 const MODELS = [
   { id: "auto", name: "Auto" },
-  { id: "scripted", name: "Scripted", capabilities: { supports: { vision: true, reasoningEffort: true } }, supportedReasoningEfforts: ["low", "medium", "high"] },
-  { id: "scripted-2", name: "Scripted 2", capabilities: { supports: {} } },
+  // Context windows as Copilot gives them (capabilities.limits); "scripted-2" holds more.
+  { id: "scripted", name: "Scripted", capabilities: { supports: { vision: true, reasoningEffort: true }, limits: { max_prompt_tokens: 128000, max_context_window_tokens: 200000 } }, supportedReasoningEfforts: ["low", "medium", "high"] },
+  { id: "scripted-2", name: "Scripted 2", capabilities: { supports: {}, limits: { max_prompt_tokens: 900000, max_context_window_tokens: 1000000 } } },
   { id: "unavailable", name: "Unavailable", capabilities: { supports: {} } },
   { id: "flaky", name: "Flaky", capabilities: { supports: {} } },
 ];
@@ -401,6 +402,15 @@ async function drain(state) {
       if (state.model === "flaky" && !state.flakyFailed) {
         state.flakyFailed = true;
         emit(state, "session.error", { errorType: "server", statusCode: 503, message: "Service overloaded, try again later" });
+        emit(state, "session.idle", {}, false);
+        continue;
+      }
+      // "@name fail <message>": the provider fails this turn with that message (a network error, a full context…).
+      // Once: the prompt of a failed turn comes back with the next one (see the runtime), like a passing failure.
+      const fail = stepsFor(state, item.prompt).find((s) => s.kind === "fail" && !state.failed?.has(s.rest));
+      if (fail) {
+        (state.failed ??= new Set()).add(fail.rest);
+        emit(state, "session.error", { errorType: "query", message: fail.rest });
         emit(state, "session.idle", {}, false);
         continue;
       }
