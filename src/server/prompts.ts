@@ -81,7 +81,10 @@ ${understandPoints(project)}
    each with a **Done when** (\`done_when\`): the checks that tell its work is
    finished, specific enough that someone who didn't do it can verify them (what
    must exist, what it must do or say, what must not break). Helpers report
-   against it. ${planApproval(project)} Keep the plan
+   against it. Give a task a \`priority\` when it isn't normal (urgent, high,
+   low), and start the most urgent work first (\`list_tasks\` lists it first);
+   the human can change priorities on the board, and you're told.
+   ${planApproval(project)} Keep the plan
    current: follow-up requests become tasks (\`add_task\`); bigger changes of
    direction are a revised plan (\`submit_plan\` again, reusing task ids).
    Give each helper the skills its task benefits from (\`list_skills\` shows them

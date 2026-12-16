@@ -21,6 +21,10 @@ versions follow [Semantic Versioning](https://semver.org/).
   marks the small ones (local providers' start marked): core plans smaller, narrower tasks for helpers on them, with the
   context in the description, and keeps the planning on its own model; a helper on one asks for a split instead of
   pushing on.
+- **Task priorities** ([#4](https://github.com/linkzy/symbio/issues/4)). Each task can be urgent, high, normal or low.
+  core sets it when it plans and can change it; the board marks the tasks that aren't normal and puts the most urgent
+  first in each column. Change one in the task's drawer and core is told (woken when it became urgent or high, to pick
+  it up first). Helpers get it with their task.
 - **Projects listed by name**, on the home page and in the project switcher, so one is easy to find among
   many (they were in the order they were created).
 

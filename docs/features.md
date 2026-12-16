@@ -94,7 +94,9 @@
   citation opening its source at the cited line.
 - **A live plan.** The Plan tab is an animated kanban that moves by itself as helpers pick up
   tasks, ask for review and get merged. Each task says what *done* means (*Done when*): core writes
-  it, the helper reports against it, and you can change it on the board.
+  it, the helper reports against it, and you can change it on the board. Tasks have a priority
+  (urgent, high, normal, low): the columns put the most urgent first, and when you raise one, core
+  picks it up first.
 - **You stay in control.** Questions, decisions to keep or change, plan approvals, work to review,
   permission requests (like installing software) and deploy approvals collect in a **Needs you**
   inbox. Pause one team or everything at once.

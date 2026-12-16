@@ -3,7 +3,7 @@ import { mkdtempSync } from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { test } from "node:test";
-import { PlanStore } from "../src/server/plan.js";
+import { byPriority, describeTask, PlanStore } from "../src/server/plan.js";
 
 const tmp = () => mkdtempSync(path.join(os.tmpdir(), "orq-plan-"));
 
@@ -79,4 +79,30 @@ test("Done when: set when planning, kept by a revision that leaves it out, chang
   assert.equal(store.task("T2").doneWhen, "Says who we are and where");
   await store.update("T2", { doneWhen: "  " });
   assert.equal(store.task("T2").doneWhen, undefined);
+});
+
+test("priorities: set when planning, kept by a revision that doesn't give one, changed, and first in order", async () => {
+  const store = await PlanStore.load(tmp());
+  await store.propose("Site", [
+    { key: "a", title: "A", description: "" },
+    { key: "b", title: "B", description: "", priority: "low" },
+    { key: "c", title: "C", description: "", priority: "Urgent" },
+    { key: "d", title: "D", description: "", priority: "high" },
+  ]);
+  assert.deepEqual(byPriority(store.plan.tasks).map((t) => t.id), ["T3", "T4", "T1", "T2"]);
+  assert.equal(store.task("T1").priority, undefined, "normal isn't stored");
+  assert.match(describeTask(store.task("T3"), () => undefined), /^T3 \[todo\] \[urgent\] C/);
+  await assert.rejects(store.addTask({ title: "E", priority: "asap" }), /priority is one of: urgent, high, normal, low/);
+
+  // A revision without priorities keeps them; one with a priority changes it.
+  await store.propose("Site", [
+    { key: "T2", title: "B", description: "" },
+    { key: "T3", title: "C", description: "", priority: "normal" },
+  ]);
+  assert.equal(store.task("T2").priority, "low");
+  assert.equal(store.task("T3").priority, undefined);
+  await store.update("T2", { priority: "urgent" });
+  assert.equal(store.task("T2").priority, "urgent");
+  await store.update("T2", { priority: "normal" });
+  assert.equal(store.task("T2").priority, undefined);
 });

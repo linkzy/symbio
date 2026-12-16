@@ -91,6 +91,13 @@ being merged (unless core forces the merge).
   (`update_task` `done_when`, core only); the human sees and edits it on the board. The helper gets it
   with the task and reports against it; when it changes, the helper (and, for the human's changes,
   core) is told.
+- **Priority** (`priority` on a task: *urgent*, *high*, *normal*, the default, or *low*): core sets it
+  when planning (`submit_plan`, `add_task`; a revision that leaves it out keeps it) and can change it
+  (`update_task` `priority`, core only). The board sorts its columns by it (done in plan order) and
+  marks the tasks that aren't normal; `list_tasks` and the tasks ready after a merge list the most
+  urgent first. The human changes it in the task's drawer: core is told, and woken when the task
+  became urgent or high and hasn't started. The helper gets it with the task (and a note when it
+  changes).
 - **The glossary** (`docs/glossary.md`, or `glossary.md` in private docs): the project's terms, what
   each means and the words not to use. core keeps it; Symbio gives it to every agent with its
   instructions (`symbio-glossary`) and sends it again when it changes. Helpers tell core about terms
@@ -289,8 +296,8 @@ All agents:
 | `request_asset` | Ask core for a shared asset; don't touch it until granted |
 | `release_asset` | Release a held asset with a summary of the changes |
 | `check_messages` | Collect messages that arrived mid-turn (any Symbio tool call also includes them) |
-| `list_tasks` | The plan: goal, approval status, tasks with status, assignee, dependencies |
-| `update_task` | Report progress on a task: in-progress, blocked, or review (finished: a summary, and a `guide` for checking it). core can also change any task, its `done_when` and its `spec` |
+| `list_tasks` | The plan: goal, approval status, tasks (most urgent first) with status, priority, assignee, dependencies |
+| `update_task` | Report progress on a task: in-progress, blocked, or review (finished: a summary, and a `guide` for checking it). core can also change any task, its `done_when`, `spec` and `priority` |
 | `submit_review` | Reviewers only: the verdict on the task they review (*pass*, or *changes* with findings) |
 | `read_document` | The text of a document: PDF by pages, Word (.docx, .odt), Excel (every sheet as rows), PowerPoint (by slide), long text files; a part at a time. Reading PDFs with the read tool is refused |
 | `view_image` | Look at an image as a scaled-down copy (1024 px by default, at most 2048), or a crop at full resolution; reading image files directly is refused |
@@ -310,8 +317,8 @@ core only:
 
 | Tool | What it does |
 |---|---|
-| `submit_plan` | Propose (or revise) the plan; each task with its `done_when` and optionally its `spec`. It waits for the human's approval, or is approved as made when the project lets core decide |
-| `add_task` | Add a task to the plan, with its `done_when` (and `spec`) |
+| `submit_plan` | Propose (or revise) the plan; each task with its `done_when` and optionally its `spec` and `priority`. It waits for the human's approval, or is approved as made when the project lets core decide |
+| `add_task` | Add a task to the plan, with its `done_when` (and `spec`, `priority`) |
 | `offer_start` | Light projects: what core understood and would do, in a few lines; the human picks how to start (go ahead, brainstorm, briefing, grilling) |
 | `start_briefing` | The questions about one feature together (feature, why, questions with context and options); answered, they become its spec |
 | `assign_task` | Give a task to an existing helper |

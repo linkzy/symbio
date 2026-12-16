@@ -1212,6 +1212,19 @@ export function createApi(store: Store, runtime: OpencodeRuntime, team: Team, co
     return c.json((await team.plan(project)).plan);
   });
 
+  // A task's priority, changed by the human on the board (core is told).
+  api.post("/projects/:id/plan/tasks/:taskId/priority", async (c) => {
+    const project = withProject(c.req.param("id"));
+    const { priority } = await c.req.json<{ priority?: string }>();
+    if (typeof priority !== "string") return c.json({ error: "priority is required" }, 400);
+    try {
+      await team.tasks.setPriority(project, c.req.param("taskId"), priority, "the human");
+    } catch (err) {
+      throw new HttpError(400, (err as Error).message);
+    }
+    return c.json((await team.plan(project)).plan);
+  });
+
   // A task's Done when (its acceptance criteria), changed by the human on the board.
   api.post("/projects/:id/plan/tasks/:taskId/done-when", async (c) => {
     const project = withProject(c.req.param("id"));

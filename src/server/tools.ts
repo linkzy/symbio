@@ -3,7 +3,7 @@
 // other callers.
 
 import type { ToolDef, ToolResult } from "./mcp.js";
-import { describeTask, TASK_STATUSES } from "./plan.js";
+import { byPriority, describeTask, TASK_PRIORITIES, TASK_STATUSES } from "./plan.js";
 import type { Agent, MessageKind, Project } from "./store.js";
 import { CONFIRMATIONS, listRules, saveArea, saveRule, saveSource, STATUSES } from "./rules.js";
 import { DEFAULT_IMAGE_SIZE, viewImage } from "./images.js";
@@ -464,6 +464,7 @@ const taskShape = {
     depends_on: { type: "array", items: { type: "string" }, description: "Keys/ids of tasks that must be done first" },
     assets: { type: "array", items: { type: "string" }, description: "Shared assets this task will change" },
     review: { type: "boolean", description: "The human reviews this task before it's done (when they review the tasks marked in the plan)" },
+    priority: { type: "string", enum: [...TASK_PRIORITIES], description: "How soon it should be done (default normal): urgent work is picked up first" },
   },
   required: ["title", "description"],
   additionalProperties: false,
@@ -518,7 +519,8 @@ const listTasks: Tool = {
     return [
       `Goal: ${plan.goal}`,
       `Plan status: ${plan.status} (revision ${plan.revision})${plan.feedback ? ` — human feedback: ${plan.feedback}` : ""}`,
-      ...plan.tasks.map((t) => `- ${describeTask(t, name)}`),
+      // Most urgent first, so what to pick up next is at the top.
+      ...byPriority(plan.tasks).map((t) => `- ${describeTask(t, name)}`),
     ].join("\n");
   },
 };
@@ -539,10 +541,15 @@ const updateTask: Tool = {
       ),
       done_when: str("Coordinator only: replace the task's Done when (its acceptance criteria)"),
       spec: str("Coordinator only: the spec it implements (a doc's path relative to the project folder; empty removes it)"),
+      priority: { type: "string", enum: [...TASK_PRIORITIES], description: "Coordinator only: change how soon it should be done" },
     },
     ["task_id"],
   ),
-  async run({ task_id, status, note, summary, guide, done_when, spec }, { team, project, agent }) {
+  async run({ task_id, status, note, summary, guide, done_when, spec, priority }, { team, project, agent }) {
+    if (priority !== undefined) {
+      if (agent.role !== "coordinator") throw new Error("Only the coordinator changes a task's priority; ask it if it should change.");
+      await team.tasks.setPriority(project, String(task_id), String(priority), agent.name);
+    }
     if (spec !== undefined) {
       if (agent.role !== "coordinator") throw new Error("Only the coordinator links a task to its spec.");
       await team.tasks.setSpec(project, String(task_id), String(spec));
@@ -551,7 +558,7 @@ const updateTask: Tool = {
       if (agent.role !== "coordinator") throw new Error("Only the coordinator changes a task's Done when; ask it if it should change.");
       await team.tasks.setDoneWhen(project, String(task_id), String(done_when), agent.name);
     }
-    if ((spec !== undefined || done_when !== undefined) && status === undefined && note === undefined && summary === undefined && guide === undefined) {
+    if ((spec !== undefined || done_when !== undefined || priority !== undefined) && status === undefined && note === undefined && summary === undefined && guide === undefined) {
       return `${String(task_id).toUpperCase()} is updated.`;
     }
     // Agents often call it "summary"; dropping it silently lost their review notes.

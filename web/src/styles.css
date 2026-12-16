@@ -421,6 +421,13 @@ input[type="checkbox"], input[type="radio"] { accent-color: var(--accent); margi
 .issue-row { display: flex; align-items: center; gap: 8px; padding: 7px 6px; border-radius: var(--r-sm); cursor: pointer; min-width: 0; }
 .issue-row:hover { background: var(--surface-hover); }
 .issue-row.on { background: var(--blue-soft); }
+.priority-tag { gap: 2px; }
+.priority-tag.p-urgent { color: var(--red); background: color-mix(in srgb, var(--red) 14%, transparent); }
+.priority-tag.p-high { color: var(--amber); background: color-mix(in srgb, var(--amber) 14%, transparent); }
+.priority-tag.p-low { color: var(--text-3); }
+.priority-seg button { display: inline-flex; align-items: center; gap: 3px; }
+.priority-seg button.on.p-urgent { color: var(--red); }
+.priority-seg button.on.p-high { color: var(--amber); }
 .pr-row { display: flex; align-items: center; gap: 6px; min-width: 0; padding: 3px 0; }
 .pr-row a { color: var(--text); min-width: 0; }
 .pr-row.passed > svg, .pr-row.merged > svg { color: var(--green); }

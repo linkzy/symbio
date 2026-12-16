@@ -9,6 +9,23 @@ import { writeFileAtomic } from "./fsutil.js";
 export const TASK_STATUSES = ["todo", "in-progress", "blocked", "review", "done"] as const;
 export type TaskStatus = (typeof TASK_STATUSES)[number];
 
+/** How soon a task should be done; unset is "normal". Columns on the board, and core's picks, go by it. */
+export const TASK_PRIORITIES = ["urgent", "high", "normal", "low"] as const;
+export type TaskPriority = (typeof TASK_PRIORITIES)[number];
+
+const rank = (t: Pick<Task, "priority">) => TASK_PRIORITIES.indexOf(t.priority ?? "normal");
+const number = (t: Pick<Task, "id">) => Number(t.id.slice(1)) || 0;
+/** Tasks by priority, then in plan order. */
+export const byPriority = <T extends Pick<Task, "id" | "priority">>(tasks: T[]): T[] => [...tasks].sort((a, b) => rank(a) - rank(b) || number(a) - number(b));
+
+/** A priority from an agent or the human ("" or "normal" clears it). */
+export function cleanPriority(value: unknown): TaskPriority | undefined {
+  if (value === undefined || value === null || value === "") return undefined;
+  const p = String(value).trim().toLowerCase();
+  if (!(TASK_PRIORITIES as readonly string[]).includes(p)) throw new Error(`priority is one of: ${TASK_PRIORITIES.join(", ")}.`);
+  return p === "normal" ? undefined : (p as TaskPriority);
+}
+
 export interface TaskNote {
   time: number;
   by: string; // agent name, "human" or "symbio"
@@ -47,6 +64,8 @@ export interface Task {
   guide?: string;
   /** Marked for the human's review (Project.reviewBy "marked"). */
   review?: boolean;
+  /** Unset: normal. */
+  priority?: TaskPriority;
   humanReview?: HumanReview;
   /**
    * The turns of its helper's session that did the work (user message ids, from the assignment to
@@ -84,6 +103,8 @@ export interface TaskInput {
   assets?: string[];
   /** The human reviews it before it's done (Project.reviewBy "marked"). */
   review?: boolean;
+  /** urgent, high, normal (default) or low. */
+  priority?: string;
 }
 
 const MAX_DONE_WHEN = 4000;
@@ -91,6 +112,11 @@ const MAX_DONE_WHEN = 4000;
 const cleanSpec = (p: string) => p.trim().replace(/\\/g, "/").replace(/^\.\//, "").slice(0, 300);
 const specOf = (p: string | undefined) => (p?.trim() ? { spec: cleanSpec(p) } : {});
 const doneWhen = (text: string | undefined) => (text?.trim() ? { doneWhen: text.trim().slice(0, MAX_DONE_WHEN) } : {});
+
+const priorityOf = (p: unknown) => {
+  const priority = cleanPriority(p);
+  return priority ? { priority } : {};
+};
 
 const emptyPlan = (): Plan => ({ goal: "", status: "none", revision: 0, feedback: null, tasks: [], updatedAt: Date.now() });
 
@@ -154,6 +180,7 @@ export class PlanStore {
         assets: input.assets ?? [],
         notes: old?.notes ?? [],
         ...(input.review ? { review: true } : {}),
+        ...priorityOf(input.priority === undefined ? old?.priority : input.priority),
         ...(old?.guide ? { guide: old.guide } : {}),
         ...(old?.humanReview ? { humanReview: old.humanReview } : {}),
         ...(old?.work ? { work: old.work } : {}),
@@ -202,6 +229,7 @@ export class PlanStore {
       assets: input.assets ?? [],
       notes: [],
       ...(input.review ? { review: true } : {}),
+      ...priorityOf(input.priority),
       createdAt: now,
       updatedAt: now,
     };
@@ -231,6 +259,8 @@ export class PlanStore {
       addReview?: TaskReview;
       /** The reviewer checking it now; null: none. */
       reviewer?: string | null;
+      /** urgent, high, normal (clears it) or low. */
+      priority?: string;
     },
   ) {
     const task = this.task(id);
@@ -241,6 +271,11 @@ export class PlanStore {
     if (change.assignee !== undefined) task.assignee = change.assignee;
     if (change.guide?.trim()) task.guide = change.guide.trim();
     if (change.review !== undefined) task.review = change.review;
+    if (change.priority !== undefined) {
+      const priority = cleanPriority(change.priority);
+      if (priority) task.priority = priority;
+      else delete task.priority;
+    }
     if (change.doneWhen !== undefined) {
       if (change.doneWhen.trim()) task.doneWhen = change.doneWhen.trim().slice(0, MAX_DONE_WHEN);
       else delete task.doneWhen;
@@ -291,5 +326,6 @@ export function describeTask(t: Task, assigneeName: (id: string) => string | und
   const deps = t.dependsOn.length ? ` · after ${t.dependsOn.join(", ")}` : "";
   const assets = t.assets.length ? ` · assets: ${t.assets.join(", ")}` : "";
   const spec = t.spec ? ` · spec: ${t.spec}` : "";
-  return `${t.id} [${t.status}] ${t.title} — ${who}${deps}${assets}${spec}`;
+  const priority = t.priority ? ` [${t.priority}]` : "";
+  return `${t.id} [${t.status}]${priority} ${t.title} — ${who}${deps}${assets}${spec}`;
 }

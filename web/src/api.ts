@@ -104,6 +104,14 @@ export interface Check {
   proposedBy?: "coordinator";
 }
 
+export const TASK_PRIORITIES = ["urgent", "high", "normal", "low"] as const;
+export type TaskPriority = (typeof TASK_PRIORITIES)[number];
+/** Tasks by priority, then in plan order (the server's byPriority). */
+export const byPriority = <T extends { id: string; priority?: TaskPriority }>(tasks: T[]): T[] => {
+  const rank = (t: T) => TASK_PRIORITIES.indexOf(t.priority ?? "normal");
+  return [...tasks].sort((a, b) => rank(a) - rank(b) || (Number(a.id.slice(1)) || 0) - (Number(b.id.slice(1)) || 0));
+};
+
 /** An issue to start from (issues.ts): a GitHub issue or an Azure DevOps work item. */
 export interface IssueSummary {
   provider: "github" | "azure";
@@ -150,6 +158,8 @@ export interface Task {
   guide?: string;
   /** Done when: how the work will be judged finished. */
   doneWhen?: string;
+  /** Unset: normal. */
+  priority?: TaskPriority;
   /** The feature's spec it implements (a doc, relative to the project folder). */
   spec?: string;
   review?: boolean;
@@ -1188,6 +1198,7 @@ export const api = {
     call<Agent>("POST", `/projects/${projectId}/agents/${agentId}/skills`, { skills }),
   setDoneWhen: (projectId: string, taskId: string, doneWhen: string) =>
     call<Plan>("POST", `/projects/${projectId}/plan/tasks/${taskId}/done-when`, { doneWhen }),
+  setTaskPriority: (projectId: string, taskId: string, priority: TaskPriority) => call<Plan>("POST", `/projects/${projectId}/plan/tasks/${taskId}/priority`, { priority }),
   markTask: (projectId: string, taskId: string, review: boolean) => call<Plan>("POST", `/projects/${projectId}/plan/tasks/${taskId}/mark`, { review }),
   reviewTask: (projectId: string, taskId: string, decision: "approve" | "send-back", note?: string, attachments?: string[]) =>
     call<Plan>("POST", `/projects/${projectId}/plan/tasks/${taskId}/review`, { decision, note, attachments }),

@@ -422,6 +422,13 @@ export const AGENT_UPDATES: AgentUpdate[] = [
       "A helper is told when the human changes a file in its own copy.",
   },
   {
+    id: "2026-12-16-task-priorities",
+    text:
+      "Task priorities: a task can be urgent, high, normal (the default) or low. Set it with priority in submit_plan or " +
+      "add_task, change it with update_task (core only), and start the most urgent work first; list_tasks lists it first. " +
+      "The human can change it on the board, and you're told.",
+  },
+  {
     id: "2026-12-16-closing-the-loop",
     text:
       "Pull requests: when one of you opens a pull request (github_api or azure_devops_api), Symbio watches its CI. If it fails, " +

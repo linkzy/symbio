@@ -4,7 +4,7 @@
 
 import { changedFiles, mergeWorkspace, syncWorkspace } from "../workspaces.js";
 import type { Asset } from "../assets.js";
-import type { Task, TaskInput, TaskStatus } from "../plan.js";
+import { byPriority, cleanPriority, type Task, type TaskInput, type TaskStatus } from "../plan.js";
 import type { Agent, Project } from "../store.js";
 import { active, type TeamCore } from "./core.js";
 import type { QuietHelpers } from "./quiet-helpers.js";
@@ -27,11 +27,11 @@ export interface TaskFlowHost extends TeamCore {
 export function readyNote(tasks: Task[], agents: Agent[], assets: Asset[], overloaded: boolean): string {
   const done = new Set(tasks.filter((t) => t.status === "done").map((t) => t.id));
   const held = new Set(assets.filter((a) => a.holder).map((a) => a.name));
-  const ready = tasks.filter((t) => t.status === "todo" && t.dependsOn.every((d) => done.has(d)) && !t.assets.some((a) => held.has(a)));
+  const ready = byPriority(tasks.filter((t) => t.status === "todo" && t.dependsOn.every((d) => done.has(d)) && !t.assets.some((a) => held.has(a))));
   if (!ready.length) return "";
   const busy = new Set(tasks.filter((t) => t.assignee && (t.status === "in-progress" || t.status === "review" || t.status === "blocked")).map((t) => t.assignee));
   const idle = agents.filter((a) => a.role === "worker" && a.status === "idle" && !busy.has(a.id)).map((a) => a.name);
-  const list = ready.slice(0, 8).map((t) => `${t.id} (${t.title})`).join(", ") + (ready.length > 8 ? ", …" : "");
+  const list = ready.slice(0, 8).map((t) => `${t.id} (${t.title}${t.priority ? `, ${t.priority}` : ""})`).join(", ") + (ready.length > 8 ? ", …" : "");
   return (
     `\nReady to start, with nothing in their way: ${list}.` +
     (idle.length ? ` Helpers with nothing under way: ${idle.join(", ")}.` : "") +
@@ -61,6 +61,34 @@ export class TaskFlow {
     const coordinator = this.team.coordinator(project);
     if (by === "the human" && coordinator && active(coordinator)) {
       await this.team.system(project, coordinator, `Symbio: the human changed ${task.id}'s Done when:${now}`, false);
+    }
+  }
+
+  /**
+   * Changes a task's priority (core, or the human on the board). The helper working on it is told;
+   * core is told when the human changes it, and woken when it became urgent or high, to pick it up first.
+   */
+  async setPriority(project: Project, taskId: string, value: string, by: string): Promise<void> {
+    const store = await this.team.plan(project);
+    const before = store.task(taskId);
+    const was = before.priority ?? "normal";
+    const task = await store.update(before.id, { priority: value });
+    const now = task.priority ?? "normal";
+    if (now === was) return;
+    this.team.planChanged(project);
+    if (task.status === "done") return;
+    const helper = task.assignee ? project.agents.find((a) => a.id === task.assignee) : undefined;
+    if (helper && active(helper)) await this.team.system(project, helper, `Symbio: ${by} changed ${task.id}'s priority from ${was} to ${now}.`, false);
+    const coordinator = this.team.coordinator(project);
+    if (by === "the human" && coordinator && active(coordinator)) {
+      const sooner = cleanPriority(now) === "urgent" || cleanPriority(now) === "high";
+      await this.team.system(
+        project,
+        coordinator,
+        `Symbio: the human changed ${task.id} "${task.title}"'s priority from ${was} to ${now}.` +
+          (sooner && task.status === "todo" ? " Pick it up before less urgent work, as soon as its dependencies allow." : ""),
+        sooner,
+      );
     }
   }
 
@@ -150,7 +178,7 @@ export class TaskFlow {
       coordinator,
       helper,
       "request",
-      `Task ${task.id}: ${task.title}\n\n${task.description}${task.spec ? `\n\nSpec: ${task.spec} (read it first: it's what the human decided)` : ""}` +
+      `Task ${task.id}: ${task.title}${task.priority ? ` (priority: ${task.priority})` : ""}\n\n${task.description}${task.spec ? `\n\nSpec: ${task.spec} (read it first: it's what the human decided)` : ""}` +
         `${task.doneWhen ? `\n\nDone when:\n${task.doneWhen}` : ""}${assets}${extra ? `\n\n${extra}` : ""}\n\n` +
         `When it's done, ${helper.branch ? "commit your work and " : ""}call update_task("${task.id}", "review", <summary>) — that is your report` +
         `${task.doneWhen ? ", saying for each point of Done when whether it's met and how you checked" : ""}. ` +

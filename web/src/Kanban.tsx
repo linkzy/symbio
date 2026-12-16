@@ -1,7 +1,7 @@
 import { useEffect, useState } from "react";
 import { AnimatePresence, LayoutGroup, motion } from "motion/react";
-import { CheckCircle2, Circle, CircleDashed, ClipboardList, Eye, FileText, Link2, Paperclip, ListChecks, Lock, MessageSquare, OctagonAlert, Pencil } from "lucide-react";
-import { api, type Agent, type Plan, type Project, type Task, type TaskStatus } from "./api";
+import { ArrowDown, ArrowUp, CheckCircle2, ChevronsUp, Circle, CircleDashed, ClipboardList, Eye, FileText, Link2, Paperclip, ListChecks, Lock, MessageSquare, OctagonAlert, Pencil } from "lucide-react";
+import { api, byPriority, TASK_PRIORITIES, type Agent, type Plan, type Project, type Task, type TaskPriority, type TaskStatus } from "./api";
 import { useI18n, type MessageKey } from "./i18n";
 import { Md } from "./files";
 import { Avatar, Drawer, EmptyState, clock, timeAgo } from "./ui";
@@ -69,7 +69,9 @@ export function Kanban({ project, plan }: { project: Project; plan: Plan | null 
       <LayoutGroup>
         <div className="columns">
           {COLUMNS.map((col) => {
-            const tasks = plan.tasks.filter((t) => t.status === col.status);
+            // Most urgent first; done is history, in plan order.
+            const inColumn = plan.tasks.filter((t) => t.status === col.status);
+            const tasks = col.status === "done" ? inColumn : byPriority(inColumn);
             return (
               <div key={col.status} className={`column col-${col.status}`}>
                 <div className="column-head">
@@ -128,6 +130,7 @@ function TaskCard({ task, agent, waitingOn, onOpen, reviewMarked }: { task: Task
     >
       <div className="task-top">
         <span className="task-id">{task.id}</span>
+        {task.priority && task.status !== "done" && <PriorityTag priority={task.priority} />}
         {waitingForReview(task) && <span className="tag amber">{t("work.task.waitingForYou")}</span>}
         {reviewMarked && task.review && !waitingForReview(task) && task.status !== "done" && <span className="tag blue">{t("work.task.youReview")}</span>}
         {waitingOn.length > 0 && task.status === "todo" && (
@@ -196,6 +199,10 @@ function TaskDetail({ project, task, agent, onClose }: { project: Project; task:
           ) : (
             <span className="subtle">{t("work.task.unassigned")}</span>
           )}
+        </dd>
+        <dt>{t("work.task.priority")}</dt>
+        <dd>
+          <PrioritySelect projectId={projectId} task={task} />
         </dd>
         {task.dependsOn.length > 0 && (
           <>
@@ -402,6 +409,56 @@ function DoneWhen({ projectId, task }: { projectId: string; task: Task }) {
       ) : (
         <p className="subtle small">{t("work.task.doneWhen.notSet")}</p>
       )}
+    </div>
+  );
+}
+
+const PRIORITY_ICON: Record<TaskPriority, React.ReactNode> = {
+  urgent: <ChevronsUp size={11} />,
+  high: <ArrowUp size={11} />,
+  normal: null,
+  low: <ArrowDown size={11} />,
+};
+
+/** On a card: a task that isn't normal priority. */
+function PriorityTag({ priority }: { priority: TaskPriority }) {
+  const { t } = useI18n();
+  return (
+    <span className={`tag priority-tag p-${priority}`} data-testid="priority-tag">
+      {PRIORITY_ICON[priority]}
+      {t(`work.task.priority.${priority}`)}
+    </span>
+  );
+}
+
+/** A task's priority, changed by the human: shows the new one at once, then the plan confirms it (core is told). */
+function PrioritySelect({ projectId, task }: { projectId: string; task: Task }) {
+  const { t } = useI18n();
+  const [value, setValue] = useState<TaskPriority>(task.priority ?? "normal");
+  useEffect(() => setValue(task.priority ?? "normal"), [task.priority]);
+  return (
+    <div className="seg priority-seg" role="radiogroup" aria-label={t("work.task.priority")}>
+      {TASK_PRIORITIES.map((p) => (
+        <button
+          key={p}
+          role="radio"
+          aria-checked={value === p}
+          className={`${value === p ? "on" : ""} p-${p}`}
+          disabled={task.status === "done"}
+          onClick={() => {
+            if (p === value) return;
+            const before = value;
+            setValue(p);
+            api.setTaskPriority(projectId, task.id, p).catch((err) => {
+              setValue(before);
+              alert(err.message);
+            });
+          }}
+        >
+          {PRIORITY_ICON[p]}
+          {t(`work.task.priority.${p}`)}
+        </button>
+      ))}
     </div>
   );
 }
