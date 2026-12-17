@@ -1217,6 +1217,8 @@ function assignSpots(agents: Agent[], desks: Vec2[]): Map<string, Spot> {
       idleN++;
     }
   });
+  // Desks are laid out again when the team grows or shrinks: a spot that moved is a new destination.
+  for (const [id, spot] of out) out.set(id, { ...spot, id: `${spot.id}@${spot.approach.x.toFixed(2)},${spot.approach.z.toFixed(2)}` });
   return out;
 }
 
