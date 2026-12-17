@@ -16,3 +16,15 @@ test("a CI log's end: its last lines, without timestamps, and not too long", () 
   assert.doesNotMatch(end, /2026-12-16/);
   assert.ok(tail("x".repeat(10_000)).length <= 4001);
 });
+
+test("a GitHub Actions log ends at its last error, without the job's cleanup after it", () => {
+  const log = [
+    "2026-12-16T23:00:00.1Z ##[group]Run test -f ok.txt",
+    "2026-12-16T23:00:00.2Z ##[endgroup]",
+    "2026-12-16T23:00:00.3Z Error: ok.txt is missing from the change",
+    "2026-12-16T23:00:00.4Z ##[error]Process completed with exit code 1.",
+    "2026-12-16T23:00:00.5Z Post job cleanup.",
+    "2026-12-16T23:00:00.6Z [command]/usr/bin/git version",
+  ].join("\n");
+  assert.equal(tail(log), "##[group]Run test -f ok.txt\nError: ok.txt is missing from the change\n##[error]Process completed with exit code 1.");
+});

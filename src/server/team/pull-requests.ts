@@ -333,13 +333,19 @@ export class PullRequests {
   }
 }
 
-/** The last lines of a log, without CI timestamps. */
+/**
+ * The last lines of a log, without CI timestamps. A GitHub Actions job's log ends with its cleanup
+ * (seen in a real one): it's cut after the last error, which is what the helper needs.
+ */
 export function tail(log: string): string {
-  const lines = log
+  let lines = log
     .replace(/\r/g, "")
     .split("\n")
     .map((l) => l.replace(/^\uFEFF?\d{4}-\d\d-\d\dT[\d:.]+Z ?/, ""))
     .filter((l, i, all) => l.trim() || i < all.length - 1);
+  const lastError = lines.findLastIndex((l) => l.startsWith("##[error]"));
+  if (lastError >= 0) lines = lines.slice(0, lastError + 1);
+  lines = lines.filter((l) => !/^##\[(group|endgroup)\]$/.test(l.trim()));
   const text = lines.slice(-LOG_LINES).join("\n").trim();
   return text.length > LOG_CHARS ? `…${text.slice(-LOG_CHARS)}` : text;
 }
