@@ -125,6 +125,9 @@
   machine and build outputs filling the disk.
 - **Explorer.** The project's folders and files in a tab, read-only, to look at what the team wrote
   without leaving the browser (secrets stay hidden).
+- **Office.** An optional 3D view of the project's agents at their desks: each character's color,
+  posture and screen show its live status, and picking one shows its role, purpose and current task.
+  Inspired by [agent-office-3d](https://github.com/vitormenoli/agent-office-3d) (MIT).
 - **Works while you're away.** Closing Symbio's window leaves it running in the background, so the
   team keeps working and you come back to the work done. Settings → This computer turns it off now,
   or makes closing the last window turn it off once nothing is working (agents finish first).
