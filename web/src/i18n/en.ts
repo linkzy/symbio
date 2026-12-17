@@ -521,6 +521,7 @@ export const en = {
   "office.empty.title": "The office is empty",
   "office.empty.body": "Start core to give the team a place to work.",
   "office.unavailable": "The 3D scene isn't available in this browser. Pick an agent below to see its details.",
+  "office.credit": "Office scene adapted from agent-office-3d (MIT) by Vitor Menoli",
   "project.plan.reviewTitle": "A plan is waiting for your approval",
   "project.showTeam": "Show the team",
   "project.startConversation.title": "Start the conversation",

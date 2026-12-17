@@ -36,4 +36,17 @@ test("the Office tab shows the team scene and an agent marker", async () => {
   const canvasCount = await page.locator('[data-testid="office-canvas"] canvas').count();
   const fallbackCount = await page.locator(".office-fallback").count();
   assert.equal(canvasCount + fallbackCount > 0, true, "scene container has a canvas or fallback");
+
+  // The credit for the scene it was adapted from is always shown.
+  const credit = page.getByTestId("office-credit");
+  assert.equal(await credit.isVisible(), true);
+  assert.match(await credit.innerText(), /agent-office-3d/);
+
+  // With WebGL, every agent also has a character in the scene (its floating label is DOM).
+  if (canvasCount > 0) {
+    const characters = page.getByTestId("office-character");
+    await characters.first().waitFor({ timeout: 15000 });
+    assert.equal(await characters.count(), 1);
+    assert.equal(await characters.first().getAttribute("data-agent-id"), core.id);
+  }
 });

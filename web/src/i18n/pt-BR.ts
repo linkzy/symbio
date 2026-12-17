@@ -522,6 +522,7 @@ export const ptBR: Partial<Record<MessageKey, string>> = {
   "office.empty.title": "O escritório está vazio",
   "office.empty.body": "Inicie o core para dar à equipe um lugar de trabalho.",
   "office.unavailable": "A cena 3D não está disponível neste navegador. Escolha um agente abaixo para ver os detalhes.",
+  "office.credit": "Cena do escritório adaptada de agent-office-3d (MIT), de Vitor Menoli",
   "project.plan.reviewTitle": "Um plano está aguardando sua aprovação",
   "project.showTeam": "Mostrar a equipe",
   "project.startConversation.title": "Vamos conversar sobre o projeto",
