@@ -54,7 +54,7 @@ happening and come back: nothing that looks stuck, broken or left running.
 - **Progress in the one-line installers** ([#83](https://github.com/linkzy/symbio/issues/83)): long steps (the
   Visual C++ runtime, git, npm) show they're alive.
 
-✅ **Closing the loop** (done, unreleased; from what people building with OpenCode ask for): less waiting on the human
+✅ **Closing the loop** (done in 0.49.0; from what people building with OpenCode ask for): less waiting on the human
 between the plan and the merged work, without giving up the plan you approve.
 - **Failing CI on a pull request sends the work back** ([#85](https://github.com/linkzy/symbio/issues/85)) to be
   fixed and pushed again; passing CI is reported.
@@ -76,13 +76,13 @@ between the plan and the merged work, without giving up the plan you approve.
 2. ✅ **Codex as an agent runtime.** ([#75](https://github.com/linkzy/symbio/issues/75)) Done in 0.41.0: OpenAI's agent CLI, through
    `codex app-server` (the protocol VS Code's Codex extension uses), behind `AgentRuntime`: people with ChatGPT or an
    OpenAI API key can use Symbio without switching tools.
-3. ✅ **Which skills were used.** ([#63](https://github.com/linkzy/symbio/issues/63)) Done, unreleased: Loading a skill shows as a step in
+3. ✅ **Which skills were used.** ([#63](https://github.com/linkzy/symbio/issues/63)) Done in 0.49.0: Loading a skill shows as a step in
    the chat, and each agent's skills chip says which it used, so you can see whether skills pay off.
-4. ✅ **Task priorities.** ([#4](https://github.com/linkzy/symbio/issues/4)) Done, unreleased: a priority on each task in the plan (e.g. urgent, high, normal, low), shown
+4. ✅ **Task priorities.** ([#4](https://github.com/linkzy/symbio/issues/4)) Done in 0.49.0: a priority on each task in the plan (e.g. urgent, high, normal, low), shown
    on the Kanban cards and used to sort columns. core sets it when it plans or adds tasks and can
    change it (its plan tools take it), the human can change it on the board, and core is told when
    the human does, so it picks up urgent work first. Helpers see it with their task.
-5. ✅ **Model fallback that fits the conversation.** ([#38](https://github.com/linkzy/symbio/issues/38)) Done, unreleased: Retry the same model on network errors
+5. ✅ **Model fallback that fits the conversation.** ([#38](https://github.com/linkzy/symbio/issues/38)) Done in 0.49.0: Retry the same model on network errors
    before switching; prefer models whose context holds the conversation; when none does, ask the human
    (continue in a fresh session from a handoff note, go back to the original model, or pick another).
 6. **Create a project from a git repository.** ([#11](https://github.com/linkzy/symbio/issues/11)) In the New project dialog, an option to clone a
@@ -160,6 +160,7 @@ Collected, not sorted or promised yet.
 
 Newest first; details per version in [CHANGELOG.md](../CHANGELOG.md).
 
+- **0.49.0** — Task priorities on the board; model fallback that fits the conversation (an unreachable model tried again, a model that holds the conversation, or your choice in Needs you); which skills each agent used; CI on the team's pull requests sends failing work back; start from a GitHub issue or Azure DevOps work item; visual checks with screenshots as evidence; small tasks for small models; projects listed by name.
 - **0.48.0** — Edit, create and delete files from the browser, with `.env` values write-only (#89). An OpenCode on the computer that's too old (1.x) is refused with the reason, and Symbio uses its own; runtime problems show in a banner with a way out. Runtime installs work in a user folder with spaces, `sym` tells another program on its port apart from Symbio, and the Windows installer says plainly when it's offline.
 - **0.47.0** — Subscription allowances read live (OpenCode Go: 5-hour, weekly and monthly limits, the pace and whether a limit will be reached before it resets) and daily usage per provider or model. Budget rows say why a model isn't used.
 - **0.46.0** — Peak hours: a provider's peak hours (DeepSeek's as a preset), and a clock in a project's models to keep a model out of use during them; agents move to another model at the end of their turn and go back when the hours end.

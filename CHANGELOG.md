@@ -5,6 +5,8 @@ versions follow [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+## [0.49.0]
+
 - **CI that sends the work back** ([#85](https://github.com/linkzy/symbio/issues/85)). Symbio watches the pull requests
   the team opens on GitHub or Azure DevOps. When their checks fail, whoever opened it gets the failing checks and the end
   of the log (a GitHub Actions job's, or an Azure Pipelines step's), and its task goes back to in progress; when they
