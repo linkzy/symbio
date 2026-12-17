@@ -1099,8 +1099,8 @@ function Character({ agent, sim, tone, palette: p, focused, selected, leadLabel,
               <meshStandardMaterial color={look.skin} roughness={0.7} />
             </mesh>
             {[-0.08, 0.08].map((x) => (
-              <mesh key={x} position={[x, HEAD_LOCAL + 0.03, HEAD_R * 0.92]}>
-                <sphereGeometry args={[1, 8, 6]} scale={[0.032, 0.045, 0.02]} />
+              <mesh key={x} position={[x, HEAD_LOCAL + 0.03, HEAD_R * 0.92]} scale={[0.032, 0.045, 0.02]}>
+                <sphereGeometry args={[1, 8, 6]} />
                 <meshStandardMaterial color="#1b1d1c" />
               </mesh>
             ))}
