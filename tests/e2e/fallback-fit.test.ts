@@ -34,7 +34,9 @@ test("an unreachable model is tried again; a conversation that outgrew its model
   await until("the helper", async () => !!(await agentNamed(project.id, "big")));
   if (windowsListed) {
     await until("the switch to the bigger model", async () => (await agentNamed(project.id, "big")).model === MODEL_2, 30_000);
-    assert.match(await said(project.id, (await agentNamed(project.id, "big")).id), /no longer fits .* You were switched to .*, which holds it/);
+    // The model changes first, then the agent is told: the message may arrive a moment later.
+    const big = (await agentNamed(project.id, "big")).id;
+    await until("it to be told why", async () => /no longer fits .* You were switched to .*, which holds it/.test(await said(project.id, big)), 30_000);
   } else {
     await until("the human to be asked", async () => !!(await agentNamed(project.id, "big")).tooLarge, 30_000);
   }

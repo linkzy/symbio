@@ -46,12 +46,15 @@ test("a visual check: added in the settings; a missing page sends the task back,
   // Reported without the page: it comes back with why.
   await say(core.id, tool("core", "spawn_agent", { name: "web", purpose: "Pages", task_id: "T1", task: tool("web", "update_task", { task_id: "T1", status: "review", note: "Done." }), workspace: "own" }));
   const web = await agentNamed(project.id, "web");
-  await until("the task to come back", async () => /came back to you[\s\S]*Check "home page" failed[\s\S]*index\.html: not found/.test(await said(project.id, web.id)), 60_000);
+  // Screenshots take a browser start each: generous limits, and what the task shows if they run out.
+  let seen = "";
+  const shows = async () => (seen = JSON.stringify({ status: (await task(project.id)).status, checks: (await task(project.id)).checks }).slice(0, 2500));
+  await until("the task to come back", async () => (await shows(), /came back to you[\s\S]*Check "home page" failed[\s\S]*index\.html: not found/.test(await said(project.id, web.id))), 120_000, () => seen);
   await idle(symbio, project.id);
 
   // With the page: the check passes, and its screenshot is on the task.
   await say(web.id, ["@web write index.html <h1 style='color:#3fb27f'>Welcome</h1>", ...commit("web", "page"), tool("web", "update_task", { task_id: "T1", status: "review", note: "The page is there." })].join("\n"));
-  await until("core to get the report", async () => /T1 "Write the page" → review: The page is there\.\s*Symbio's checks passed: home page/.test(await said(project.id, core.id)), 60_000);
+  await until("core to get the report", async () => (await shows(), /T1 "Write the page" → review: The page is there\.\s*Symbio's checks passed: home page/.test(await said(project.id, core.id))), 120_000, () => seen);
   const shots = (await symbio.call("GET", `/projects/${project.id}/shared-files`)).filter((f: any) => f.taskId === "T1" && f.tag === "evidence");
   assert.equal(shots.length, 1);
   assert.match(shots[0].rel, /^\.symbio\/screenshots\/T1\/home-page-1-\d+\.png$/);

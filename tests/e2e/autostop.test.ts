@@ -35,7 +35,10 @@ test("by default it keeps running with its window closed; turned off in Settings
   // Unticked: the window closes, and Symbio turns off once nothing is working.
   const second = await openPage(symbio);
   await second.page.goto(`${symbio.base}/#/settings/computer`);
-  await second.page.locator("#running").getByRole("checkbox", { name: /Keep running in the background/ }).uncheck();
+  const again = second.page.locator("#running").getByRole("checkbox", { name: /Keep running in the background/ });
+  // Unticked while the settings load: unticking it then would do nothing (the flake in #84).
+  await until("the setting to load again", async () => (await again.isEnabled()) && (await again.isChecked()));
+  await again.uncheck();
   await until("saved", async () => (await symbio.call("GET", "/machine")).settings.keepRunning === false);
   await second.context.close();
   await until("Symbio to turn itself off", async () => symbio.exited(), 30_000, symbio.output);
