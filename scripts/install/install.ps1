@@ -381,6 +381,14 @@
     Write-Host ""
     Good "All set."
     Say "Start Symbio with 'sym' in a terminal, or from the Symbio shortcut."
+    # Installed with npm, 'sym' is a PowerShell script first (sym.ps1), which Windows PowerShell 5 won't run
+    # where scripts are disabled (Windows' default): say what works, rather than let 'sym' fail.
+    $symHere = Get-Command sym -ErrorAction SilentlyContinue | Select-Object -First 1
+    $policy = "$(Get-ExecutionPolicy -ErrorAction SilentlyContinue)"
+    if ($symHere -and $symHere.CommandType -eq "ExternalScript" -and $policy -in @("Restricted", "AllSigned", "Undefined")) {
+      Warn "In this PowerShell, running scripts is disabled, so type 'sym.cmd' instead of 'sym' (npm installs both)."
+      Say "Or allow your own scripts once (Microsoft's recommended setting for your user): Set-ExecutionPolicy RemoteSigned -Scope CurrentUser"
+    }
     Say "On its first start, Symbio uses an agent runtime you already have (OpenCode, GitHub Copilot CLI, Claude Code or Codex), or installs one for you."
     Say "Remove it later with:  `$env:SYMBIO_UNINSTALL='1'; irm https://symbio.linkzy.dev/install.ps1 | iex"
     $global:SymbioInstallOk = $true

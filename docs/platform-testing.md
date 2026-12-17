@@ -62,6 +62,9 @@ pwsh scripts/platform/windows-sandbox.ps1
 pwsh scripts/platform/windows-sandbox.ps1 -Installer https://symbio.linkzy.dev/install.ps1
 ```
 
+When the Sandbox's `wsb` command can't run (seen while the Windows Sandbox app was being
+updated: "0xc007007a"), the script opens the Sandbox window instead.
+
 Both test this checkout's installer by default, installing the latest published Symbio
 (`-Version` for another one). **To try unreleased code**, which is what a platform pass before a
 release needs, pack it and pass the package: it replaces the published Symbio after each install.
@@ -100,6 +103,9 @@ when `SYMBIO_HOME` is set, and the vault key goes to its own credential entry.
    secret is still readable.
 7. Defender flagged nothing (Windows); the installer again updates in place; uninstall removes
    everything it added.
+8. Windows, where scripts are disabled (the Sandbox's default *Restricted*): npm's `npm.ps1` is
+   refused as is, and runs with the policy Symbio gives the processes it starts (agents' PowerShell);
+   with `npm install -g`, what `sym` resolves to in Windows PowerShell.
 
 ## Scenarios: machines like real people's
 

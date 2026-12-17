@@ -205,7 +205,11 @@ test("the version of a copy on the computer is read from --version, once per fil
 
 test("a computer's OpenCode too old to run Symbio is said so, with how to fix it; 2.x and unknown versions pass", async () => {
   const { incompatibleVersion } = await import("../src/server/runtime/install.js");
-  assert.match(incompatibleVersion("opencode", "1.19.6") ?? "", /^OpenCode 1\.19\.6 on this computer is too old for Symbio: it needs OpenCode 2 or newer\. Update it \(npm install -g @opencode\/cli\)/);
+  assert.match(incompatibleVersion("opencode", "1.19.6") ?? "", /^OpenCode 1\.19\.6 on this computer is too old for Symbio: it needs OpenCode 2 or newer\. Update it \(npm(\.cmd)? install -g @opencode\/cli\)/);
+  // On Windows the command the human types is npm.cmd: Windows PowerShell 5.1 refuses npm.ps1 where scripts are disabled.
+  const { npmCommand } = await import("../src/server/runtime/install.js");
+  assert.equal(npmCommand("win32"), "npm.cmd");
+  assert.equal(npmCommand("darwin"), "npm");
   assert.equal(incompatibleVersion("opencode", "2.0.0"), null);
   assert.equal(incompatibleVersion("opencode", "2.5.1"), null);
   assert.equal(incompatibleVersion("opencode", "10.0.0"), null);

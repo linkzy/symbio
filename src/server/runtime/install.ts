@@ -221,12 +221,19 @@ export function findOnPath(kind: RuntimeKind): Located | null {
 }
 
 /**
+ * npm, as the human should type it in a terminal: on Windows `npm.cmd`, which runs in Windows
+ * PowerShell 5.1 even where scripts are disabled (plain `npm` resolves to npm.ps1 there, and fails
+ * with "running scripts is disabled on this system"), and in cmd and PowerShell 7 alike.
+ */
+export const npmCommand = (platform: NodeJS.Platform = process.platform) => (platform === "win32" ? "npm.cmd" : "npm");
+
+/**
  * The oldest copy on the computer Symbio can run, per runtime. OpenCode 1.x (the "opencode-ai" package,
  * still what older guides and Windows package managers give) has another server API and no
  * `serve --stdio`: it prints its help and exits (verified with 1.19.6, 2026-12-14).
  */
 const MIN_VERSIONS: Partial<Record<RuntimeKind, { version: string; how: string }>> = {
-  opencode: { version: "2.0.0", how: "npm install -g @opencode/cli" },
+  opencode: { version: "2.0.0", how: `${npmCommand()} install -g @opencode/cli` },
 };
 
 const versionParts = (v: string) => (/^(\d+)\.(\d+)\.(\d+)/.exec(v) ?? []).slice(1).map(Number);

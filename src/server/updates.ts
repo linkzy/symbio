@@ -422,6 +422,13 @@ export const AGENT_UPDATES: AgentUpdate[] = [
       "A helper is told when the human changes a file in its own copy.",
   },
   {
+    id: "2026-12-17-script-policy",
+    text:
+      "Windows: your PowerShell can now run npm and other tools' script shims (npm.ps1) even where the computer disables " +
+      "scripts, because Symbio allows local scripts for the processes it starts. Don't change the computer's policy " +
+      "(Set-ExecutionPolicy asks the human); if a command still says running scripts is disabled, use npm.cmd.",
+  },
+  {
     id: "2026-12-16-fallback-fits",
     text:
       "Model fallback: a model that can't be reached is tried again a few times before you're switched, and the model " +

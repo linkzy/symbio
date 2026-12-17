@@ -29,7 +29,7 @@ if (Number(process.versions.node.split(".")[0]) < MIN_NODE && !["-v", "--version
   console.error(
     `Symbio ${pkg.version} needs Node.js ${MIN_NODE} or newer, and this is Node.js ${process.versions.node}.\n` +
       `Install the current LTS (https://nodejs.org, or on Windows: winget install OpenJS.NodeJS.LTS), open a new terminal,\n` +
-      `then reinstall Symbio on it: npm install -g symbio`,
+      `then reinstall Symbio on it: ${process.platform === "win32" ? "npm.cmd" : "npm"} install -g symbio`,
   );
   process.exit(1);
 }

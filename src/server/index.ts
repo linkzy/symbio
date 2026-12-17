@@ -1,5 +1,5 @@
 import { serve } from "@hono/node-server";
-import { MachineMonitor } from "./machine.js";
+import { allowLocalScripts, MachineMonitor } from "./machine.js";
 import { AutoStop } from "./autostop.js";
 import { stopRunningChecks } from "./checks.js";
 import { Hono } from "hono";
@@ -44,6 +44,9 @@ process.on("unhandledRejection", (err) => console.error("[unhandled]", err insta
   const own = path.dirname(process.execPath);
   if (!dirs.some((d) => path.resolve(d || ".").toLowerCase() === own.toLowerCase())) process.env[key] = [...dirs.filter(Boolean), own].join(path.delimiter);
 }
+
+// Agents' PowerShell (5.1) can run npm and other tools' script shims (see allowLocalScripts).
+allowLocalScripts();
 
 const PORT = Number(process.env.SYMBIO_PORT ?? 4310);
 const here = path.dirname(fileURLToPath(import.meta.url));

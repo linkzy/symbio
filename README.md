@@ -58,7 +58,8 @@ irm https://symbio.linkzy.dev/install.ps1 | iex     # Windows (PowerShell)
 curl -fsSL https://symbio.linkzy.dev/install | sh   # macOS and Linux
 ```
 
-Or, with Node.js 22+ already there: `npm install -g symbio`, then `sym`.
+Or, with Node.js 22+ already there: `npm install -g symbio`, then `sym` (in Windows PowerShell 5, if
+it says running scripts is disabled, see [docs/usage.md](docs/usage.md#installing)).
 
 Symbio opens in your browser. The first time, the Projects page walks you through what it needs: an
 agent runtime (OpenCode, GitHub Copilot CLI, Claude Code or Codex, installed for Symbio or the one

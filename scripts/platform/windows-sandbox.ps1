@@ -33,6 +33,10 @@ $report = Join-Path $results "$stamp-windows-sandbox$(if ($Scenario) { "-$Scenar
 
 $wsbCli = Get-Command wsb.exe -ErrorAction SilentlyContinue
 $client = Get-Command WindowsSandbox.exe -ErrorAction SilentlyContinue
+# The CLI can be there and still not run (seen while the Windows Sandbox app was being updated): the window, then.
+if ($wsbCli) {
+  try { & $wsbCli.Source list *> $null } catch { Write-Host "wsb doesn't run now ($($_.Exception.Message.Split([char]10)[0])): using the Sandbox window instead."; $wsbCli = $null }
+}
 if (-not $wsbCli -and -not $client) {
   throw "Windows Sandbox isn't turned on: Turn Windows features on or off → Windows Sandbox (Área Restrita do Windows), then restart."
 }

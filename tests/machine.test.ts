@@ -2,7 +2,7 @@
 // programs seen that way before whose parent has exited since.
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { agentProcesses, descendants, MachineMonitor, parseWindowsListing, type ProcessInfo } from "../src/server/machine.js";
+import { agentProcesses, allowLocalScripts, descendants, MachineMonitor, parseWindowsListing, type ProcessInfo } from "../src/server/machine.js";
 
 const p = (pid: number, parent: number, name: string, started = 1): ProcessInfo => ({ pid, parent, name, command: name, memory: 1, cpuTime: 0, started });
 
@@ -56,4 +56,35 @@ test("stop_program tells an ended program apart from one that isn't an agent's",
   const machine = new MachineMonitor(mkdtempSync(path.join(os.tmpdir(), "symbio-machine-")), () => [], () => false);
   await assert.rejects(machine.stopProcess(process.pid), /is running, but it isn't a program an agent started/);
   await assert.rejects(machine.stopProcess(2 ** 30), /has already ended: there's nothing to stop/);
+});
+
+test("agents' PowerShell may run local script shims (npm.ps1): a Process-scope policy, on Windows only, unless one is set", async () => {
+  const env: NodeJS.ProcessEnv = {};
+  allowLocalScripts(env, "win32");
+  assert.equal(env.PSExecutionPolicyPreference, "RemoteSigned");
+  const theirs: NodeJS.ProcessEnv = { psexecutionpolicypreference: "AllSigned" };
+  allowLocalScripts(theirs, "win32");
+  assert.deepEqual(theirs, { psexecutionpolicypreference: "AllSigned" }, "the human's own is kept");
+  const linux: NodeJS.ProcessEnv = {};
+  allowLocalScripts(linux, "linux");
+  assert.deepEqual(linux, {});
+  if (process.platform !== "win32") return;
+  // Windows PowerShell 5.1 reads it as its Process scope, over the computer's setting: a local script
+  // file runs with it, and doesn't with Restricted in its place (what a new Windows has).
+  const { execFileSync } = await import("node:child_process");
+  const { mkdtempSync, writeFileSync } = await import("node:fs");
+  const os = await import("node:os");
+  const path = await import("node:path");
+  const script = path.join(mkdtempSync(path.join(os.tmpdir(), "sym-ps-")), "hello.ps1");
+  writeFileSync(script, "'hello from a script'");
+  const run = (policy: string) => {
+    try {
+      return execFileSync("powershell.exe", ["-NoProfile", "-NonInteractive", "-Command", `& '${script}'`], { env: { ...process.env, PSExecutionPolicyPreference: policy }, encoding: "utf8", windowsHide: true }).trim();
+    } catch (err: any) {
+      return String(err.stderr ?? err.message);
+    }
+  };
+  assert.equal(run(env.PSExecutionPolicyPreference!), "hello from a script");
+  assert.match(run("Restricted"), /hello\.ps1/, "refused when scripts are disabled");
+  assert.notEqual(run("Restricted").trim(), "hello from a script");
 });

@@ -5,6 +5,13 @@ versions follow [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+- **Windows PowerShell 5 refusing npm** ("running scripts is disabled on this system", Windows' default execution
+  policy). Agents' PowerShell now runs npm's and other tools' script shims anyway: Symbio allows local scripts (RemoteSigned)
+  for the processes it starts only, leaving the computer's setting as it is. Where Symbio tells you to type an npm
+  command on Windows, it says `npm.cmd`, which always works. Installed with npm in such a PowerShell, the one-line
+  installer says to type `sym.cmd` (or how to allow your own scripts), and the docs explain it. Agents changing the
+  computer's policy (`Set-ExecutionPolicy`), or installing globally with `npm.cmd`, now ask you first.
+
 ## [0.49.0]
 
 - **CI that sends the work back** ([#85](https://github.com/linkzy/symbio/issues/85)). Symbio watches the pull requests

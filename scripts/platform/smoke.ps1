@@ -145,6 +145,26 @@ if ($env:SYMBIO_NO_GIT -ne "1") {
   if ($gitExe) { Pass "git ($(& $gitExe --version))" } else { Fail "git" "not installed by the installer" }
 }
 
+# Windows PowerShell's default script policy (Restricted) refuses npm's npm.ps1, which comes first on the
+# PATH: Symbio sets PSExecutionPolicyPreference=RemoteSigned for the processes it starts (machine.ts
+# allowLocalScripts), so agents' `npm` works. Checked the way an agent's PowerShell inherits it.
+$machinePolicy = "$(Get-ExecutionPolicy)"
+if ($machinePolicy -in @("Restricted", "AllSigned", "Undefined") -and $env:SMOKE_EXPECT_INSTALL_FAIL -ne "1") {
+  $npmCmd = if ($env:SMOKE_VIA_NPM -eq "1") { (Get-Command npm.cmd -ErrorAction SilentlyContinue).Source } else { Join-Path $smokeHome "node\npm.cmd" }
+  $npmPs1 = if ($npmCmd) { $npmCmd -replace '\.cmd$', '.ps1' } else { "" }
+  if ($npmPs1 -and (Test-Path $npmPs1)) {
+    $ps = { param($policy) $old = $env:PSExecutionPolicyPreference; $env:PSExecutionPolicyPreference = $policy; try { (powershell.exe -NoProfile -NonInteractive -Command "& '$npmPs1' --version" 2>&1 | Out-String).Trim() } finally { $env:PSExecutionPolicyPreference = $old } }
+    $plain = & $ps ""
+    $agents = & $ps "RemoteSigned"
+    if ($plain -notmatch '^\d+\.\d+\.\d+$') { Pass "npm.ps1 refused by the default policy (what agents hit before)" } else { Info "npm.ps1 ran without Symbio's policy: $plain" }
+    if ($agents -match '^\d+\.\d+\.\d+$') { Pass "agents' PowerShell runs npm.ps1 with Symbio's policy ($agents)" } else { Fail "agents' PowerShell runs npm.ps1 with Symbio's policy" (($agents -split "`n" | Select-Object -First 2) -join " | ") }
+  } else { Info "no npm.ps1 next to $npmCmd" }
+  if ($env:SMOKE_VIA_NPM -eq "1") {
+    $symHere = Get-Command sym -ErrorAction SilentlyContinue | Select-Object -First 1
+    Info "'sym' in Windows PowerShell resolves to $($symHere.Source) ($($symHere.CommandType)): the docs say to type sym.cmd, or allow scripts"
+  }
+}
+
 if ($env:SMOKE_EXPECT_INSTALL_FAIL -ne "1" -and ($script:smokeFails -eq 0 -or (Test-Path $smokeSym))) {
   $version = & $smokeSym --version 2>&1
   if ($LASTEXITCODE -eq 0) { Pass "sym --version ($version)" } else { Fail "sym --version" "$version" }

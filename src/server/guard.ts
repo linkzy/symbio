@@ -48,6 +48,11 @@ const PACKAGE_INSTALL_PATTERNS = [
   "npm i -g*",
   "npm install --global*",
   "npm i --global*",
+  // npm.cmd: the same npm, as Windows users are told to type it (npm.ps1 can be refused there).
+  "npm.cmd install -g*",
+  "npm.cmd i -g*",
+  "npm.cmd install --global*",
+  "npm.cmd i --global*",
   "pnpm add -g*",
   "yarn global add*",
   "pip install*",
@@ -81,6 +86,9 @@ const RUN_DOWNLOADED_PATTERNS = [
   "*|sudo *",
   "*| pwsh*",
   "*| powershell*",
+  // The computer's PowerShell script policy is the human's to change (agents' own PowerShell already
+  // runs local scripts: machine.ts allowLocalScripts).
+  "*Set-ExecutionPolicy*",
 ];
 const INSTALL_PATTERNS = [...PACKAGE_INSTALL_PATTERNS, ...RUN_DOWNLOADED_PATTERNS];
 

@@ -44,6 +44,19 @@ npm install -g symbio
 
 The installer finds a copy installed this way and updates it in place instead of adding a second one.
 
+**Windows PowerShell 5 says "running scripts is disabled on this system"?** That's Windows' default
+for script files (execution policy *Restricted*), and npm installs its commands as scripts there
+(`npm.ps1`, `sym.ps1`). Either type `npm.cmd` and `sym.cmd` instead, which always work, or allow your
+own scripts once (Microsoft's recommended setting for your user; nothing else changes):
+
+```powershell
+Set-ExecutionPolicy -ExecutionPolicy RemoteSigned -Scope CurrentUser
+```
+
+The one-line installer doesn't need either: it runs without scripts and adds `sym` as `sym.cmd`. The
+agents don't either: Symbio lets the PowerShell it starts for them run local scripts (only in those
+processes), so their `npm install` works on such a computer too.
+
 ## Starting Symbio
 
 ```sh

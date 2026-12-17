@@ -126,7 +126,7 @@ Every agent session gets permission rules from `src/server/guard.ts`:
 | **Deny** killing processes by name or PID (`taskkill`, `Stop-Process`, `kill`, `pkill`, `killall`, `wmic … process`…) | Your terminals, editors and Symbio itself run the same executables. An agent once ran `taskkill /F /IM node.exe /T` and closed all of them. Agents stop what they started with `stop_process`; core can stop a program any agent started with `stop_program`, and you from the machine view in the top bar. Those stop by process id, and only processes Symbio recognizes as agents' programs (under a runtime's shells, or seen there before), never the rest of the machine. |
 | **Deny** reading or editing `~/.ssh`, Symbio's secret store, the UI key, the approvals store, Symbio's backups and the runtimes' logins (OpenCode's providers' `auth.json`, Claude Code's `.credentials.json`, Codex's `auth.json`), and shell commands that mention them or private key files | Servers, GitHub and Azure DevOps are reached through Symbio's connection tools instead |
 | **Deny** editing what decides which programs Symbio runs: its settings and state (`runtime-settings.json`, `config.json`, `connections.json`, `machine.json`, `updates.json`, `notifications.json` (where notifications go), `opencode.pid`, and each project's `.symbio/project.json`, which holds its checks), the runtimes it installed (`runtimes/`), the downloaded `cloudflared` (`bin/`), its own Copilot, Claude Code and Codex folders, the skill library (`skills/`: instructions other agents follow; a skill's scripts may still run), OpenCode shims anywhere (`opencode.cmd`, `.ps1`, `.bat`, `.exe`), Claude Code's settings (`.claude/settings.json`, `settings.local.json`) and Codex's (`.codex/config.toml`, `hooks.json`), whose hooks those runtimes run themselves; shell commands that mention them are refused too. Reading them is allowed | Otherwise an agent could turn on "OpenCode from the PATH", put its own `opencode.cmd` there, and Symbio would run it as the runtime, outside these rules, with the runtime's server password. Shell commands are matched on their text, so for shell writes this is best effort, as for the secrets |
-| **Ask** before installing software (`winget`, `choco`, `npm -g`, `pip install`…) and "download and run" commands (`… \| sh`, `… \| bash -s`, `… \| sudo bash`, `… \| iex`) | You approve installs from the *Needs you* inbox. A project can let its team install packages without asking (Project settings → *Install software without asking*): only the package managers' installs stop asking; running downloaded scripts, system installers (`msiexec`) and `| sudo` still ask, and every deny stays |
+| **Ask** before installing software (`winget`, `choco`, `npm -g` and `npm.cmd -g`, `pip install`…), "download and run" commands (`… \| sh`, `… \| bash -s`, `… \| sudo bash`, `… \| iex`) and changing the computer's PowerShell script policy (`Set-ExecutionPolicy`) | You approve installs from the *Needs you* inbox. A project can let its team install packages without asking (Project settings → *Install software without asking*): only the package managers' installs stop asking; running downloaded scripts, system installers (`msiexec`), `| sudo` and `Set-ExecutionPolicy` still ask, and every deny stays |
 | **Refuse** reading image files (png, jpg, gif, webp, bmp) and PDFs with the read tool; Symbio answers with a pointer to `view_image` or `read_document` | The read tool puts the whole file in the conversation, re-sent every turn; a few large ones made one too big to send |
 
 **Plan mode** (core's chat) adds `PLAN_MODE_PERMISSIONS` to core's session: every edit denied, and
@@ -141,6 +141,15 @@ These are pattern rules, not a sandbox: an agent can still do damage with comman
 don't catch, and any program running as your user, agents included, could in principle read the OS
 credential store. Keep projects under version control, review what gets merged, and only give a
 project the connections it needs.
+
+**PowerShell's execution policy, for the agents only.** Windows PowerShell 5.1 runs no script files
+by default (*Restricted*), and npm, npx and other tools put `.ps1` shims first on the PATH, so an
+agent's `npm install` in PowerShell failed with "running scripts is disabled". Symbio sets
+`PSExecutionPolicyPreference=RemoteSigned` in its own environment (`allowLocalScripts`, at startup,
+unless it's already set), which only the processes it starts inherit: the runtimes and the agents'
+shells run local scripts, and downloaded ones still need a signature. The computer's and the
+user's setting stay as they are, and a policy set by Group Policy still wins. The execution policy
+isn't a security boundary (Microsoft says so); the agents' rules (`guard.ts`) are what limit them.
 
 ## Credentials
 

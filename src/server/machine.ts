@@ -602,3 +602,19 @@ export function machineNote(): string {
     " Programs you start run at low priority so the computer stays usable; Symbio tells the team when the machine is overloaded."
   );
 }
+
+/**
+ * Windows PowerShell 5.1 runs no script files by default (execution policy Restricted, on Windows
+ * client editions), and npm, npx and other tools install `.ps1` shims that PowerShell prefers over
+ * their `.cmd` ones: an agent's `npm install` in PowerShell fails with "running scripts is disabled
+ * on this system". Symbio's environment, which the runtimes and the agents' shells inherit, sets the
+ * policy for those processes only (`PSExecutionPolicyPreference`, PowerShell's Process scope) to
+ * RemoteSigned: local scripts run, downloaded ones still need a signature. The computer's own
+ * setting is left as it is, and a policy set by Group Policy still wins. One the human set here is kept.
+ */
+export function allowLocalScripts(env: NodeJS.ProcessEnv = process.env, platform: NodeJS.Platform = process.platform): void {
+  if (platform !== "win32") return;
+  const key = Object.keys(env).find((k) => k.toLowerCase() === "psexecutionpolicypreference");
+  if (key && env[key]) return;
+  env.PSExecutionPolicyPreference = "RemoteSigned";
+}

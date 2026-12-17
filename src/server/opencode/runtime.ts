@@ -13,7 +13,7 @@ import { EventEmitter } from "node:events";
 import { OpencodeClient, parseModel } from "./client.js";
 import { sessionUsage, type Usage } from "../costs.js";
 import type { PermissionRule } from "../guard.js";
-import { computerVersion, findOnPath, hasInstalledCopy, incompatibleVersion, locate, NotInstalledError } from "../runtime/install.js";
+import { computerVersion, findOnPath, hasInstalledCopy, incompatibleVersion, locate, NotInstalledError, npmCommand } from "../runtime/install.js";
 import { loadRuntimeSettings } from "../runtime/settings.js";
 import type {
   AgentRuntime,
@@ -434,7 +434,7 @@ export function startupError(message: string, output: string[], command: string)
   if (/(^|\n)\s*Options:/i.test(text) && /--help/.test(text) || /unknown (argument|option)/i.test(text)) {
     return (
       `The OpenCode at ${command.replace(/^"|"$/g, "")} didn't start as Symbio's server: it printed its help, so it doesn't take ` +
-      "Symbio's options. It's probably OpenCode 1.x; Symbio needs OpenCode 2 or newer (npm install -g @opencode/cli), or use Symbio's own copy."
+      `Symbio's options. It's probably OpenCode 1.x; Symbio needs OpenCode 2 or newer (${npmCommand()} install -g @opencode/cli), or use Symbio's own copy.`
     );
   }
   return message;
