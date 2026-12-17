@@ -1,6 +1,7 @@
-import { useEffect, useState } from "react";
+import { lazy, Suspense, useEffect, useState } from "react";
 import { AnimatePresence, motion } from "motion/react";
 import {
+  Armchair,
   BookOpen,
   ChevronDown,
   ChevronRight,
@@ -41,13 +42,16 @@ import { ProjectSettings } from "./ProjectSettings";
 import { Avatar, EmptyState, statusText, waitsForPinnedModel } from "./ui";
 import { useI18n } from "./i18n";
 
-type Tab = "chat" | "plan" | "explorer" | "messages" | "docs" | "files" | "settings";
+// Three.js and its helpers are only downloaded when someone opens the Office tab.
+const Office = lazy(() => import("./Office").then((module) => ({ default: module.Office })));
+
+type Tab = "chat" | "plan" | "office" | "explorer" | "messages" | "docs" | "files" | "settings";
 // The Workbench layout keeps the chat on the right and the Explorer in its side bar; its middle has
 // tabs, opened from the activity bar or the Explorer and closed like an editor's.
 type CenterView = Exclude<Tab, "chat" | "explorer">;
 type OpenTab = { view: CenterView } | { file: ExplorerPick };
 const tabKey = (t: OpenTab) => ("view" in t ? t.view : `file:${t.file.agentId ?? ""}|${t.file.path}`);
-const CENTER_VIEWS: CenterView[] = ["plan", "messages", "docs", "files", "settings"];
+const CENTER_VIEWS: CenterView[] = ["plan", "office", "messages", "docs", "files", "settings"];
 
 // Column widths the human dragged, kept in the browser.
 function useWidth(key: string, initial: number): [number, (w: number) => void] {
@@ -211,6 +215,7 @@ export function ProjectView({ projectId }: { projectId: string }) {
           </span>
         ) : null,
     },
+    { id: "office", label: t("project.tab.office"), icon: <Armchair size={14} /> },
     { id: "explorer", label: t("project.tab.explorer"), icon: <FolderTree size={14} /> },
     { id: "messages", label: t("project.tab.messages"), icon: <MessagesSquare size={14} /> },
     { id: "docs", label: t("project.tab.docs"), icon: <BookOpen size={14} /> },
@@ -378,23 +383,27 @@ export function ProjectView({ projectId }: { projectId: string }) {
     </EmptyState>
   );
 
-  const view = (t: Tab | "file", file?: ExplorerPick | null) =>
-    t === "docs" ? (
+  const view = (which: Tab | "file", file?: ExplorerPick | null) =>
+    which === "docs" ? (
       <Docs project={project} />
-    ) : t === "files" ? (
+    ) : which === "files" ? (
       <FilesView project={project} />
-    ) : t === "explorer" ? (
+    ) : which === "explorer" ? (
       <Explorer key={project.id} project={project} />
-    ) : t === "plan" ? (
+    ) : which === "plan" ? (
       <div className="plan-tab">
         <ScheduledJobs project={project} />
         <Kanban project={project} plan={plan} />
       </div>
-    ) : t === "messages" ? (
+    ) : which === "office" ? (
+      <Suspense fallback={<div className="office-loading subtle small">{t("office.loading")}</div>}>
+        <Office project={project} plan={plan} />
+      </Suspense>
+    ) : which === "messages" ? (
       <Messages project={project} log={log} onOpenAgent={(id) => select(id)} />
-    ) : t === "settings" ? (
+    ) : which === "settings" ? (
       <ProjectSettings key={project.id} project={project} onChanged={setProject} />
-    ) : t === "file" ? (
+    ) : which === "file" ? (
       <div className="docs-view explorer-view wb-file">
         <ExplorerPreview projectId={project.id} picked={file ?? null} />
       </div>
@@ -442,6 +451,7 @@ export function ProjectView({ projectId }: { projectId: string }) {
     const tabInfo = (v: CenterView) => tabs.find((t) => t.id === v)!;
     const viewIcon: Record<CenterView, React.ReactNode> = {
       plan: <KanbanSquare size={20} />,
+      office: <Armchair size={20} />,
       messages: <MessagesSquare size={20} />,
       docs: <BookOpen size={20} />,
       files: <Paperclip size={20} />,
