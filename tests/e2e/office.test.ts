@@ -15,7 +15,7 @@ after(async () => {
 
 test("the Office tab shows the team scene and an agent marker", async () => {
   const { project, core } = await projectWithCore(symbio, "Office");
-  const { page } = await openPage(symbio);
+  const { page, context } = await openPage(symbio);
   await page.goto(`${symbio.base}/#/p/${project.id}`);
 
   await page.locator("button.tab", { hasText: "Office" }).click();
@@ -50,6 +50,8 @@ test("the Office tab shows the team scene and an agent marker", async () => {
     assert.equal(await characters.count(), 1);
     assert.equal(await characters.first().getAttribute("data-agent-id"), core.id);
   }
+  // A 3D page left open keeps drawing: closed, so it doesn't slow the next test down.
+  await context.close();
 });
 
 test("the Office shows the messages: listed beside the scene, said in a bubble; a waiting helper waves, a stopped one leaves", async () => {
@@ -62,7 +64,7 @@ test("the Office shows the messages: listed beside the scene, said in a bubble; 
   // core may still be reading the helper's report: the team quiet first, so core is idle when the tab opens.
   await idle(symbio, project.id);
 
-  const { page } = await openPage(symbio);
+  const { page, context } = await openPage(symbio);
   await page.goto(`${symbio.base}/#/p/${project.id}`);
   await page.locator("button.tab", { hasText: "Office" }).click();
   await page.getByTestId("office-messages").waitFor();
@@ -110,4 +112,5 @@ test("the Office shows the messages: listed beside the scene, said in a bubble; 
     await until("the helper to leave the room", async () => (await doing(scout.id).getAttribute("data-away")) === "true", 30_000);
     await page.getByTestId("office-stopped").filter({ hasText: "1 stopped" }).waitFor();
   }
+  await context.close();
 });

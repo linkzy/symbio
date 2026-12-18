@@ -1501,7 +1501,6 @@ function OfficeScene({ agents, log, palette: p, focusId, selectedId, leadLabel, 
   const { spots, owners } = useMemo(() => assignSpots(agents, layout, held.current, resting), [agents, layout, restKey]);
   const simsRef = useRef(new Map<string, Sim>());
   const activeRef = useRef(false);
-  const setFrameloop = useThree((s) => s.setFrameloop);
   const invalidate = useThree((s) => s.invalidate);
 
   // Sims are created lazily and keyed by agent id, so they keep their position across polls.
@@ -1539,9 +1538,9 @@ function OfficeScene({ agents, log, palette: p, focusId, selectedId, leadLabel, 
       }
     }
     placed.current = true;
-    if (started) setFrameloop("always");
+    if (started) activeRef.current = true;
     invalidate();
-  }, [agents, spots, nav, layout, setFrameloop, invalidate]);
+  }, [agents, spots, nav, layout, invalidate]);
 
   // Messages as they happen: an envelope flies from sender to recipient, and the sender says it in a bubble.
   const seen = useRef<Set<string> | null>(null);
@@ -1565,9 +1564,9 @@ function OfficeScene({ agents, log, palette: p, focusId, selectedId, leadLabel, 
       for (const m of shown) if (m.from !== "human") next[m.from] = { id: m.id, text: preview(m.text), kind: messageTone(m.kind), until: Date.now() + 6000 };
       return next;
     });
-    setFrameloop("always");
+    activeRef.current = true;
     invalidate();
-  }, [log, agents, setFrameloop, invalidate]);
+  }, [log, agents, invalidate]);
   useEffect(() => {
     const ids = Object.keys(bubbles);
     if (!ids.length) return;
@@ -1586,30 +1585,37 @@ function OfficeScene({ agents, log, palette: p, focusId, selectedId, leadLabel, 
     return tone === "urgent" ? p.red : tone === "question" ? p.amber : tone === "request" ? p.accent : p.green;
   };
 
-  // A hidden page doesn't render; come back to the loop it left.
+  // Frames on a timer rather than every display refresh: smooth enough while someone walks or a
+  // message flies, gentle between (the agents still type, wave and look around), nothing on a hidden
+  // page; and fewer on a computer drawing 3D without a graphics card, so the rest of Symbio stays quick.
+  const gl = useThree((s) => s.gl);
+  const software = useMemo(() => {
+    try {
+      const ctx = gl.getContext();
+      const info = ctx.getExtension("WEBGL_debug_renderer_info");
+      const renderer = String(info ? ctx.getParameter(info.UNMASKED_RENDERER_WEBGL) : ctx.getParameter(ctx.RENDERER));
+      return /swiftshader|llvmpipe|software|basic render/i.test(renderer);
+    } catch {
+      return false;
+    }
+  }, [gl]);
   useEffect(() => {
-    const onVisibility = () => setFrameloop(document.hidden ? "never" : activeRef.current ? "always" : "demand");
-    document.addEventListener("visibilitychange", onVisibility);
-    return () => document.removeEventListener("visibilitychange", onVisibility);
-  }, [setFrameloop]);
-
-  // Between walks, the agents still type, wave and look around: a gentler 24 frames a second is enough.
-  useEffect(() => {
-    const timer = setInterval(() => {
-      if (!document.hidden && !activeRef.current) invalidate();
-    }, 1000 / 24);
-    return () => clearInterval(timer);
-  }, [invalidate]);
+    let timer: ReturnType<typeof setTimeout>;
+    const tick = () => {
+      if (!document.hidden) invalidate();
+      const busy = activeRef.current;
+      timer = setTimeout(tick, software ? (busy ? 1000 / 12 : 1000 / 3) : busy ? 1000 / 30 : 1000 / 15);
+    };
+    tick();
+    return () => clearTimeout(timer);
+  }, [invalidate, software]);
 
   useFrame((_, delta) => {
-    const dt = Math.min(delta, 0.05);
+    const dt = Math.min(delta, 0.12);
     let active = flightsRef.current.length > 0;
     for (const sim of simsRef.current.values()) if (stepSim(sim, dt, layout)) active = true;
     separate([...simsRef.current.values()]);
-    if (active !== activeRef.current) {
-      activeRef.current = active;
-      setFrameloop(active ? "always" : "demand");
-    }
+    activeRef.current = active;
   }, -1);
 
   const leadTone = agents.find((a) => a.role === "coordinator");

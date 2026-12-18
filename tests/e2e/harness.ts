@@ -234,7 +234,8 @@ export function gitRepo(dir: string, files: Record<string, string> = { "README.m
 let browser: Browser | null = null;
 /** A logged-in page (desktop by default, or a phone). */
 export async function openPage(symbio: Symbio, opts: { phone?: boolean } = {}): Promise<{ page: Page; context: BrowserContext }> {
-  browser ??= await chromium.launch({ channel: process.env.BROWSER_CHANNEL ?? (process.platform === "win32" ? "msedge" : "chrome") });
+  // E2E_BROWSER_ARGS="--use-angle=swiftshader" draws 3D without the graphics card, like CI's machines.
+  browser ??= await chromium.launch({ channel: process.env.BROWSER_CHANNEL ?? (process.platform === "win32" ? "msedge" : "chrome"), args: process.env.E2E_BROWSER_ARGS?.split(" ").filter(Boolean) });
   // In English whatever the computer's language: the interface follows the browser's (i18n.ts), and the tests read English.
   const context = await browser.newContext({
     locale: "en-US",

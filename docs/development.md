@@ -224,7 +224,7 @@ tests):
   `SYMBIO_HOME` (`SYMBIO_FAKE_CODEX_SIGNED_OUT=1` starts it signed out).
 
 They have the same scripted "model". The tests drive Symbio through its API and a real browser
-(Edge, or `BROWSER_CHANNEL=chrome`). Projects are created on the run's runtime with its models
+(Edge, or `BROWSER_CHANNEL=chrome`; `E2E_BROWSER_ARGS="--use-angle=swiftshader --disable-gpu"` draws 3D without the graphics card, as on CI's machines). Projects are created on the run's runtime with its models
 (`MODEL`, `MODEL_2` in the harness). `startSymbio` gives the runtimes through the environment, as if
 installed; `install.test.ts` starts with none (`SYMBIO_NO_DEV_RUNTIMES`) and installs them with
 `tests/e2e/fake-installer.mjs` in place of npm (`SYMBIO_RUNTIME_INSTALLER`; `SYMBIO_FAKE_INSTALL_FAILS=<kind>`

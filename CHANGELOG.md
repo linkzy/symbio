@@ -16,7 +16,8 @@ versions follow [Semantic Versioning](https://semver.org/).
   room and show in a bubble over the sender; the message list, which was the Messages tab, is now beside the scene
   (only one agent's, if you like), and picking a bubble finds the message in it. Adapted
   from [agent-office-3d](https://github.com/vitormenoli/agent-office-3d) (MIT), credited in `THIRD-PARTY-NOTICES.md`.
-  It's only downloaded when the tab is opened, and without WebGL the tab still has the roster and the messages.
+  It's only downloaded when the tab is opened, draws fewer frames on a computer without a graphics card, and without
+  WebGL the tab still has the roster and the messages.
 - **An agent's red dot stays a dot** when it needs attention (it showed as a red blob).
 - **Windows PowerShell 5 refusing npm** ("running scripts is disabled on this system", Windows' default execution
   policy). Agents' PowerShell now runs npm's and other tools' script shims anyway: Symbio allows local scripts (RemoteSigned)
