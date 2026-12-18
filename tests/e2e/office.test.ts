@@ -1,7 +1,8 @@
-// The Office tab: a live 3D view of the team, with a marker for each agent.
+// The Office tab: a live 3D view of the team, with a marker for each agent, and the messages
+// between them (#97): flying across the room, said in a bubble, and listed beside the scene.
 import assert from "node:assert/strict";
 import { after, before, test } from "node:test";
-import { closeBrowser, openPage, projectWithCore, startSymbio, type Symbio } from "./harness.js";
+import { closeBrowser, MODEL, openPage, projectWithCore, startSymbio, until, type Symbio } from "./harness.js";
 
 let symbio: Symbio;
 before(async () => {
@@ -48,5 +49,55 @@ test("the Office tab shows the team scene and an agent marker", async () => {
     await characters.first().waitFor({ timeout: 15000 });
     assert.equal(await characters.count(), 1);
     assert.equal(await characters.first().getAttribute("data-agent-id"), core.id);
+  }
+});
+
+test("the Office shows the messages: listed beside the scene, said in a bubble; a waiting helper waves, a stopped one leaves", async () => {
+  const { project, core } = await projectWithCore(symbio, "Office messages");
+  const agents = async () => (await symbio.call("GET", `/projects/${project.id}`)).agents as any[];
+  const say = (agentId: string, text: string) => symbio.call("POST", `/projects/${project.id}/agents/${agentId}/messages`, { text });
+  await say(core.id, `@core tool spawn_agent ${JSON.stringify({ name: "scout", purpose: "Looks around", task: "@scout say ready", workspace: "shared", model: MODEL })}`);
+  await until("the helper", async () => (await agents()).some((a) => a.name === "scout" && a.status === "idle"));
+  const scout = (await agents()).find((a) => a.name === "scout");
+
+  const { page } = await openPage(symbio);
+  await page.goto(`${symbio.base}/#/p/${project.id}`);
+  await page.locator("button.tab", { hasText: "Office" }).click();
+  await page.getByTestId("office-messages").waitFor();
+  await page.waitForFunction(() => !!document.querySelector('[data-testid="office-canvas"] canvas, .office-fallback'));
+  const canvas = (await page.locator('[data-testid="office-canvas"] canvas').count()) > 0;
+  if (canvas) await page.getByTestId("office-character").first().waitFor();
+
+  // A message from the helper to core: in the list beside the scene, and (with WebGL) in a bubble over the helper.
+  await say(scout.id, `@scout tool send_message ${JSON.stringify({ to: "core", message: "Found the old notes in the archive" })}`);
+  const listed = page.getByTestId("office-messages").locator(".event", { hasText: "Found the old notes in the archive" });
+  await listed.waitFor();
+  if (canvas) {
+    const bubble = page.getByTestId("office-bubble").filter({ hasText: "Found the old notes" });
+    await bubble.waitFor();
+    // Picking the bubble points at the message in the list (its speaker may be walking to its desk: no waiting for it to stand still).
+    await bubble.dispatchEvent("click");
+    await until("the message to be pointed at", async () => (await listed.getAttribute("class"))!.includes("flash"));
+  }
+
+  // Only the picked agent's messages.
+  await page.locator('[data-testid="office-agent"]', { hasText: "core" }).click();
+  await page.getByLabel("Only core's").check();
+  await listed.waitFor();
+  await page.locator('[data-testid="office-agent"]', { hasText: "scout" }).click();
+  await page.getByLabel("Only scout's").uncheck();
+
+  if (canvas) {
+    const doing = (id: string) => page.locator(`.office-label-stack:has([data-agent-id="${id}"])`);
+    // core between turns stands by its desk, looking over the team.
+    await until("core to look over the team", async () => (await doing(core.id).getAttribute("data-activity")) === "oversee");
+    // A helper waiting for the human waves.
+    await say(scout.id, "@scout question Which archive first? | Old | New");
+    await until("the helper to wait", async () => (await agents()).find((a) => a.id === scout.id).status === "waiting");
+    await until("the helper to wave", async () => (await doing(scout.id).getAttribute("data-activity")) === "wave", 20_000);
+    // Stopped, it leaves through the door, and the roster folds it away.
+    await symbio.call("POST", `/projects/${project.id}/agents/${scout.id}/stop`);
+    await until("the helper to leave the room", async () => (await doing(scout.id).getAttribute("data-away")) === "true", 30_000);
+    await page.getByTestId("office-stopped").filter({ hasText: "1 stopped" }).waitFor();
   }
 });

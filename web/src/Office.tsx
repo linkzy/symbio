@@ -10,8 +10,9 @@ import { Canvas, useFrame, useThree } from "@react-three/fiber";
 import { Html, OrbitControls } from "@react-three/drei";
 import { DoubleSide, type Group, type Mesh, type MeshStandardMaterial } from "three";
 import { Armchair } from "lucide-react";
-import type { Agent, Plan, Project, Task } from "./api";
+import type { Agent, LoggedMessage, Plan, Project, Task } from "./api";
 import { useI18n } from "./i18n";
+import { Messages } from "./Messages";
 import { agentColor, Avatar, EmptyState, statusText } from "./ui";
 
 type Tone = "busy" | "waiting" | "error" | "idle" | "stopped";
@@ -131,27 +132,58 @@ const BACK_WINDOW = { from: -4.5, to: -0.5, bottom: 0.95, top: 2.25 };
 const LEFT_WINDOW = { from: 0.2, to: 3.2, bottom: 0.95, top: 2.25 };
 const DOOR = { from: -2.4, to: -1.2, height: 2.2 };
 
-/** Desks in short rows on the right of the room; the lounge keeps the left. */
-function deskSlots(count: number): Vec2[] {
-  const cols = Math.min(3, Math.max(1, Math.ceil(Math.sqrt(count * 1.3))));
-  const rows = Math.ceil(count / cols);
-  const cx = 2.8;
-  const cz = 0.2;
-  return Array.from({ length: count }, (_, i) => {
-    const row = Math.floor(i / cols);
-    const col = i % cols;
-    const inRow = Math.min(cols, count - row * cols);
-    return { x: cx + (col - (inRow - 1) / 2) * 2.3, z: cz + (row - (rows - 1) / 2) * 2.7 };
-  });
+/** Where the camera looks from: "facing the viewer" turns a character towards the human. */
+const VIEWER: Vec2 = { x: 12, z: 14 };
+const DOOR_Z = (DOOR.from + DOOR.to) / 2;
+/** Beyond the door, out of the room: where a stopped agent goes, and where a new one comes from. */
+const OUTSIDE: Vec2 = { x: FLOOR.minX - 0.9, z: DOOR_Z };
+const DOORSTEP: Vec2 = { x: FLOOR.minX + 0.9, z: DOOR_Z };
+
+function rotate(v: Vec2, yaw: number): Vec2 {
+  return { x: v.x * Math.cos(yaw) + v.z * Math.sin(yaw), z: -v.x * Math.sin(yaw) + v.z * Math.cos(yaw) };
 }
 
-function seatOf(desk: Vec2): Vec2 {
-  return { x: desk.x, z: desk.z + DESK.d / 2 + DESK.seatGap };
+function seatOf(desk: Vec2, yaw = 0): Vec2 {
+  const o = rotate({ x: 0, z: DESK.d / 2 + DESK.seatGap }, yaw);
+  return { x: desk.x + o.x, z: desk.z + o.z };
 }
+
+/** core's desk, between the lounge and the helpers' desks, turned so that core faces the viewer. */
+const LEAD_DESK: Vec2 = { x: -1.4, z: -0.9 };
+const LEAD_YAW = yawTowards(LEAD_DESK, VIEWER) - Math.PI;
+const LEAD_SEAT = seatOf(LEAD_DESK, LEAD_YAW);
+/** Where core stands when it isn't working: beside its desk, looking at the viewer. */
+const LEAD_STAND = (() => {
+  const o = rotate({ x: -1.3, z: 0.1 }, LEAD_YAW);
+  return { x: LEAD_DESK.x + o.x, z: LEAD_DESK.z + o.z };
+})();
+
+/** A turned desk's footprint, for the walkers. */
+function deskRect(d: Vec2, yaw = 0): Rect {
+  const hx = Math.abs((DESK.w / 2) * Math.cos(yaw)) + Math.abs((DESK.d / 2) * Math.sin(yaw));
+  const hz = Math.abs((DESK.w / 2) * Math.sin(yaw)) + Math.abs((DESK.d / 2) * Math.cos(yaw));
+  return { minX: d.x - hx, maxX: d.x + hx, minZ: d.z - hz, maxZ: d.z + hz };
+}
+
+/**
+ * The helpers' desks, on the right of the room (the lounge keeps the left). A small team gets two
+ * rows of three; a larger one, five rows of four. The layout only depends on the size, so a desk
+ * stays where it is while helpers come and go.
+ */
+const DESK_LAYOUTS = [
+  { cols: 3, dx: 2.3, rows: [-1.15, 1.55], cx: 3.7 },
+  { cols: 4, dx: 1.85, rows: [-4.0, -1.9, 0.2, 2.3, 4.4], cx: 4.1 },
+];
+function deskSlots(large: boolean): Vec2[] {
+  const l = DESK_LAYOUTS[large ? 1 : 0];
+  return l.rows.flatMap((z) => Array.from({ length: l.cols }, (_, c) => ({ x: l.cx + (c - (l.cols - 1) / 2) * l.dx, z })));
+}
+const SMALL_TEAM = DESK_LAYOUTS[0].cols * DESK_LAYOUTS[0].rows.length;
 
 /** Everything a walking character must go around (walls are handled by the grid bounds). */
 function roomObstacles(desks: Vec2[]): Rect[] {
-  const rects: Rect[] = desks.map((d) => ({ minX: d.x - DESK.w / 2, maxX: d.x + DESK.w / 2, minZ: d.z - DESK.d / 2, maxZ: d.z + DESK.d / 2 }));
+  const rects: Rect[] = desks.map((d) => deskRect(d));
+  rects.push(deskRect(LEAD_DESK, LEAD_YAW));
   rects.push(
     { minX: -7.35, maxX: -6.45, minZ: 0.7, maxZ: 3.3 }, // sofa
     { minX: -5.45, maxX: -4.35, minZ: 1.65, maxZ: 2.35 }, // coffee table
@@ -521,8 +553,10 @@ function Sofa({ p }: { p: Palette }) {
 function Room({ desks, p }: { desks: Vec2[]; p: Palette }) {
   const backOpenings: Opening[] = [{ ...BACK_WINDOW }];
   const leftOpenings: Opening[] = [{ ...LEFT_WINDOW }, { from: DOOR.from, to: DOOR.to, bottom: 0, top: DOOR.height }];
-  const blockW = Math.max(...desks.map((d) => Math.abs(d.x - 2.8)), 0) * 2 + DESK.w + 1.8;
-  const blockD = Math.max(...desks.map((d) => Math.abs(d.z - 0.2)), 0) * 2 + DESK.d + 1.8;
+  const minX = Math.min(...desks.map((d) => d.x)) - DESK.w / 2 - 0.5;
+  const maxX = Math.max(...desks.map((d) => d.x)) + DESK.w / 2 + 0.5;
+  const minZ = Math.min(...desks.map((d) => d.z)) - DESK.d / 2 - 0.4;
+  const maxZ = Math.min(FLOOR.maxZ - 0.1, Math.max(...desks.map((d) => d.z)) + DESK.d / 2 + 1.3);
   return (
     <group>
       {/* slab base */}
@@ -546,8 +580,8 @@ function Room({ desks, p }: { desks: Vec2[]; p: Palette }) {
         </mesh>
       ))}
       {/* rug under the desks */}
-      <mesh rotation={[-Math.PI / 2, 0, 0]} position={[2.8, 0.006, 0.2]}>
-        <planeGeometry args={[blockW, blockD]} />
+      <mesh rotation={[-Math.PI / 2, 0, 0]} position={[(minX + maxX) / 2, 0.006, (minZ + maxZ) / 2]}>
+        <planeGeometry args={[maxX - minX, maxZ - minZ]} />
         <meshStandardMaterial color={p.accent} transparent opacity={0.08} roughness={1} />
       </mesh>
       {/* lounge rug */}
@@ -697,12 +731,12 @@ function Room({ desks, p }: { desks: Vec2[]; p: Palette }) {
 /* Desks                                                              */
 /* ------------------------------------------------------------------ */
 
-function Desk({ position, tone, p }: { position: Vec2; tone: Tone; p: Palette }) {
+function Desk({ position, yaw = 0, tone, p }: { position: Vec2; yaw?: number; tone: Tone; p: Palette }) {
   const lit = toneColor(tone, p);
   const screenOpacity = tone === "busy" ? 0.95 : tone === "error" ? 0.75 : tone === "stopped" ? 0.15 : 0.5;
   const seatZ = DESK.d / 2 + DESK.seatGap;
   return (
-    <group position={[position.x, 0, position.z]}>
+    <group position={[position.x, 0, position.z]} rotation={[0, yaw, 0]}>
       {/* top and legs */}
       <mesh position={[0, DESK.h - 0.025, 0]}>
         <boxGeometry args={[DESK.w, 0.05, DESK.d]} />
@@ -778,7 +812,7 @@ const NECK_Y = 0.95;
 const HEAD_R = 0.24;
 const HEAD_LOCAL = 0.21;
 
-type Activity = "type" | "slump" | "tap" | "relax" | "look" | "read" | "mug" | "idle";
+type Activity = "type" | "slump" | "tap" | "relax" | "look" | "read" | "mug" | "idle" | "wave" | "oversee";
 
 function Hair({ look }: { look: Look }) {
   const cap = (color: string, scale = 1) => (
@@ -890,9 +924,18 @@ function Accessory({ look }: { look: Look }) {
   return null;
 }
 
+/** A message an agent just sent, shown over its head for a few seconds. */
+interface Bubble {
+  id: string;
+  text: string;
+  kind: string;
+}
+
 interface CharacterProps {
   agent: Agent;
   sim: Sim;
+  bubble?: Bubble;
+  onOpenMessage: (id: string) => void;
   tone: Tone;
   palette: Palette;
   focused: boolean;
@@ -902,7 +945,7 @@ interface CharacterProps {
   onSelect: (id: string) => void;
 }
 
-function Character({ agent, sim, tone, palette: p, focused, selected, leadLabel, onHover, onSelect }: CharacterProps) {
+function Character({ agent, sim, bubble, onOpenMessage, tone, palette: p, focused, selected, leadLabel, onHover, onSelect }: CharacterProps) {
   const look = useMemo(() => lookFor(agent.name), [agent.name]);
   const shirt = agentColor(agent.name);
   const lit = toneColor(tone, p);
@@ -914,7 +957,10 @@ function Character({ agent, sim, tone, palette: p, focused, selected, leadLabel,
   const legR = useRef<Group>(null);
   const armL = useRef<Group>(null);
   const armR = useRef<Group>(null);
-  const lastFade = useRef(1);
+  const lastFade = useRef(-1);
+  const label = useRef<HTMLDivElement>(null);
+  // Out of the room (stopped, or not in yet): nothing to point at.
+  const away = () => sim.fade < 0.1;
 
   useEffect(() => () => { document.body.style.cursor = ""; }, []);
 
@@ -940,8 +986,25 @@ function Character({ agent, sim, tone, palette: p, focused, selected, leadLabel,
     let actBodyRX = 0;
     let actHeadRX = 0;
     let actHeadRY = 0;
+    let lift = 0;
     const activity: Activity = s.activity;
-    if (activity === "type") {
+    if (activity === "wave") {
+      // Waiting for the human: both arms up, waving, with a little hop now and then.
+      const wave = Math.sin(t * 9) * 0.35;
+      actArmLZ = -2.55 + wave;
+      actArmRZ = 2.55 + wave;
+      actHeadRX = -0.15;
+      const hop = t % 1.8;
+      lift = hop < 0.36 ? Math.sin((hop / 0.36) * Math.PI) * 0.16 : 0;
+    } else if (activity === "oversee") {
+      // core between turns: hands on hips, looking over the team, a nod now and then.
+      actArmLZ = -0.6;
+      actArmRZ = 0.6;
+      actArmLX = actArmRX = -0.35;
+      actHeadRY = Math.sin(t * 0.45) * 0.65;
+      actHeadRX = Math.max(0, Math.sin(t * 1.3)) ** 8 * 0.3;
+      actBodyRX = Math.sin(t * 0.45 + 1) * 0.03;
+    } else if (activity === "type") {
       actArmLX = actArmRX = -1.1 + Math.sin(t * 14) * 0.05;
       actArmLZ = -0.2;
       actArmRZ = 0.2;
@@ -999,12 +1062,25 @@ function Character({ agent, sim, tone, palette: p, focused, selected, leadLabel,
       body.current.rotation.x = bodyRX;
     }
     if (head.current) head.current.rotation.set(headRX, headRY, 0);
-    if (figure.current) figure.current.scale.setScalar(look.height);
+    if (figure.current) {
+      figure.current.scale.setScalar(look.height);
+      figure.current.position.y = lift * k;
+    }
 
     // Fade stopped agents out (materials are ours, so opacity is safe to touch).
+    // What the character is doing, readable from the page (the tests check it).
+    const el = label.current;
+    if (el) {
+      const doing = s.phase === "walk" ? "walk" : s.activity;
+      if (el.dataset.activity !== doing) el.dataset.activity = doing;
+      const away = s.fade < 0.1 ? "true" : "false";
+      if (el.dataset.away !== away) el.dataset.away = away;
+    }
     const fade = s.fade;
     if (Math.abs(fade - lastFade.current) > 0.01) {
       lastFade.current = fade;
+      r.visible = fade > 0.02;
+      if (label.current) label.current.style.display = fade > 0.3 ? "" : "none";
       r.traverse((o) => {
         const mat = (o as Mesh).material as MeshStandardMaterial | undefined;
         if (mat && "opacity" in mat && !Array.isArray(mat)) {
@@ -1032,9 +1108,9 @@ function Character({ agent, sim, tone, palette: p, focused, selected, leadLabel,
       <mesh
         position={[0, 0.85, 0]}
         visible={false}
-        onPointerOver={(e) => { e.stopPropagation(); onHover(agent.id); document.body.style.cursor = "pointer"; }}
+        onPointerOver={(e) => { if (away()) return; e.stopPropagation(); onHover(agent.id); document.body.style.cursor = "pointer"; }}
         onPointerOut={(e) => { e.stopPropagation(); onHover(null); document.body.style.cursor = ""; }}
-        onClick={(e) => { e.stopPropagation(); onSelect(agent.id); }}
+        onClick={(e) => { if (away()) return; e.stopPropagation(); onSelect(agent.id); }}
       >
         <cylinderGeometry args={[0.38, 0.38, 1.7, 8]} />
       </mesh>
@@ -1115,9 +1191,23 @@ function Character({ agent, sim, tone, palette: p, focused, selected, leadLabel,
       </group>
 
       <Html center distanceFactor={11} position={[0, 1.72, 0]} style={{ pointerEvents: "none" }}>
-        <div className={`office-label ${selected || focused ? "on" : ""} ${tone === "stopped" ? "faded" : ""}`} data-testid="office-character" data-agent-id={agent.id}>
-          <span>{agent.name}</span>
-          {agent.role === "coordinator" && <span className="office-label-lead">{leadLabel}</span>}
+        <div ref={label} className="office-label-stack">
+          {bubble && (
+            <button
+              type="button"
+              className={`office-bubble ${bubble.kind}`}
+              style={{ pointerEvents: "auto" }}
+              onClick={() => onOpenMessage(bubble.id)}
+              data-testid="office-bubble"
+              data-message-id={bubble.id}
+            >
+              {bubble.text}
+            </button>
+          )}
+          <div className={`office-label ${selected || focused ? "on" : ""} ${tone === "stopped" ? "faded" : ""}`} data-testid="office-character" data-agent-id={agent.id}>
+            <span>{agent.name}</span>
+            {agent.role === "coordinator" && <span className="office-label-lead">{leadLabel}</span>}
+          </div>
         </div>
       </Html>
     </group>
@@ -1134,6 +1224,8 @@ interface Spot {
   seat?: Vec2;
   yaw: number;
   activity: Activity;
+  /** Out through the door (a stopped agent). */
+  leave?: boolean;
 }
 
 interface Sim {
@@ -1156,19 +1248,21 @@ interface Sim {
 }
 
 const WALK_SPEED = 1.35;
+const REST_AFTER_MS = 40_000;
 const TURN_RATE = 9;
 
-function createSim(agent: Agent, index: number): Sim {
+/** A new agent starts outside the door and walks in (agents already there when the tab opens are placed at once). */
+function createSim(agent: Agent): Sim {
   return {
     id: agent.id,
-    x: -7.1 + (index % 4) * 0.35,
-    z: -1.75 + Math.floor(index / 4) * 0.35,
+    x: OUTSIDE.x,
+    z: OUTSIDE.z,
     yaw: Math.PI / 2,
     walk: 0,
     walkPhase: 0,
     sit: 0,
-    t: 0,
-    fade: 1,
+    t: Math.random() * 10,
+    fade: 0,
     goal: null,
     activity: "idle",
     phase: "idle",
@@ -1179,57 +1273,162 @@ function createSim(agent: Agent, index: number): Sim {
   };
 }
 
-const LOUNGE_SPOTS: Spot[] = [
-  { id: "sofa-1", approach: { x: -5.9, z: 1.3 }, seat: { x: -6.75, z: 1.3 }, yaw: Math.PI / 2, activity: "relax" },
-  { id: "sofa-2", approach: { x: -5.9, z: 2.6 }, seat: { x: -6.75, z: 2.6 }, yaw: Math.PI / 2, activity: "relax" },
-  { id: "window", approach: { x: -4.4, z: -4.9 }, yaw: Math.PI, activity: "look" },
-  { id: "books", approach: { x: -1.5, z: -4.6 }, yaw: Math.PI, activity: "read" },
-  { id: "coffee", approach: { x: 4.9, z: -4.8 }, yaw: Math.PI, activity: "mug" },
-  { id: "lounge", approach: { x: -4.7, z: 0.9 }, yaw: Math.PI * 0.8, activity: "idle" },
-  { id: "table", approach: { x: -4.9, z: 3.0 }, yaw: Math.PI, activity: "mug" },
+const facing = (at: Vec2, to: Vec2) => yawTowards(at, to);
+
+/** Named spots in the lounge, then places to stand around it: enough for a large team resting at once. */
+const LOUNGE_SPOTS: Omit<Spot, "id">[] = [
+  { approach: { x: -5.9, z: 1.3 }, seat: { x: -6.75, z: 1.3 }, yaw: Math.PI / 2, activity: "relax" },
+  { approach: { x: -5.9, z: 2.6 }, seat: { x: -6.75, z: 2.6 }, yaw: Math.PI / 2, activity: "relax" },
+  { approach: { x: -4.4, z: -4.9 }, yaw: Math.PI, activity: "look" },
+  { approach: { x: -1.5, z: -4.6 }, yaw: Math.PI, activity: "read" },
+  { approach: { x: -4.7, z: 0.9 }, yaw: Math.PI * 0.8, activity: "idle" },
+  { approach: { x: -4.9, z: 3.0 }, yaw: Math.PI, activity: "mug" },
+  { approach: { x: 4.9, z: -4.8 }, yaw: Math.PI, activity: "mug" },
+  ...(
+    [
+      [-6.3, -4.2, -5.1, -3.8],
+      [-5.5, -4.3, -5.1, -3.8],
+      [-6.3, -3.3, -5.1, -3.8],
+      [-4.5, -3.2, -5.1, -3.8],
+      [-3.9, 0.6, -4.9, 2.0],
+      [-3.6, 1.5, -4.9, 2.0],
+      [-3.6, 2.4, -4.9, 2.0],
+      [-3.9, 3.2, -4.9, 2.0],
+      [-6.1, 0.1, -4.9, 2.0],
+      [-5.3, 0.1, -4.9, 2.0],
+      [-6.3, 4.3, -5.3, 4.0],
+      [-4.2, 4.6, -5.3, 4.0],
+      [-3.7, -4.1, -5.1, -3.8],
+      [-6.6, -0.5, -4.9, 2.0],
+    ] as const
+  ).map(([x, z, lx, lz], i) => ({ approach: { x, z }, yaw: facing({ x, z }, { x: lx, z: lz }), activity: (i % 3 === 1 ? "mug" : "idle") as Activity })),
 ];
 
-/** One destination per agent, from its live status: work, wait on core, relax or stand aside. */
-function assignSpots(agents: Agent[], desks: Vec2[]): Map<string, Spot> {
-  const out = new Map<string, Spot>();
-  const coreIndex = Math.max(0, agents.findIndex((a) => a.role === "coordinator"));
-  const coreDesk = desks[coreIndex] ?? { x: 2.8, z: 0.2 };
-  const coreSeat = seatOf(coreDesk);
-  let idleN = 0;
-  let waitN = 0;
-  let stoppedN = 0;
-  agents.forEach((agent, i) => {
-    const desk = desks[i] ?? { x: 2.8, z: 0.2 };
-    const seat = seatOf(desk);
-    const tone = toneOf(agent);
-    if (tone === "busy" || tone === "error") {
-      out.set(agent.id, { id: `desk:${i}`, approach: seat, seat, yaw: Math.PI, activity: tone === "error" ? "slump" : "type" });
-    } else if (tone === "waiting") {
-      const spot = { x: coreSeat.x + 1.2, z: coreSeat.z + 0.4 + (waitN % 2) * 0.55 };
-      out.set(agent.id, { id: `wait:${i}`, approach: spot, yaw: yawTowards(spot, coreSeat), activity: "tap" });
-      waitN++;
-    } else if (tone === "stopped") {
-      out.set(agent.id, { id: `aside:${i}`, approach: { x: 6.4 - (stoppedN % 4) * 1.05, z: 5.1 }, yaw: Math.PI, activity: "idle" });
-      stoppedN++;
+/** In front of core's desk, facing the viewer: where helpers wait for the human. Nearest first. */
+const WAIT_SPOTS: Vec2[] = [0.9, 1.6, 2.3, 3.0].flatMap((z) => [-1.6, -0.9, -2.3, -0.2, -3.0].map((x) => ({ x, z })));
+
+/** Which slot each agent holds; kept while it holds one, so nobody swaps places when others come and go. */
+interface Held {
+  desks: Map<string, number>;
+  lounge: Map<string, number>;
+  wait: Map<string, number>;
+}
+
+function allocate(held: Map<string, number>, ids: string[], size: number) {
+  const want = new Set(ids);
+  for (const id of [...held.keys()]) if (!want.has(id)) held.delete(id);
+  const used = new Set(held.values());
+  let next = 0;
+  for (const id of ids) {
+    if (held.has(id)) continue;
+    while (used.has(next)) next++;
+    if (next >= size) return;
+    held.set(id, next);
+    used.add(next);
+  }
+}
+
+const at = (spot: Omit<Spot, "id">): Spot => {
+  const p = spot.seat ?? spot.approach;
+  return { ...spot, id: `${spot.leave ? "out" : "in"}@${p.x.toFixed(2)},${p.z.toFixed(2)}` };
+};
+
+/** A spot that holds more than one: the n-th gets a place next to it. */
+function beside(spot: Omit<Spot, "id">, n: number): Omit<Spot, "id"> {
+  if (n === 0) return spot;
+  const a = n * 2.4;
+  const approach = { x: spot.approach.x + Math.cos(a) * 0.65, z: spot.approach.z + Math.sin(a) * 0.65 };
+  return { ...spot, seat: undefined, approach, activity: spot.activity === "relax" ? "idle" : spot.activity };
+}
+
+/**
+ * One destination per agent, from its live status: helpers work at their desk, wait for the human in
+ * front of core's desk (waving), rest in the lounge, and leave through the door when stopped. core
+ * works at its own desk and otherwise stands beside it, looking over the team.
+ */
+function assignSpots(agents: Agent[], desks: Vec2[], held: Held, resting: (a: Agent) => boolean): { spots: Map<string, Spot>; owners: (Agent | undefined)[] } {
+  const spots = new Map<string, Spot>();
+  const helpers = agents.filter((a) => a.role !== "coordinator");
+  const present = helpers.filter((a) => a.status !== "stopped");
+  allocate(held.desks, present.map((a) => a.id), desks.length);
+  const waiting = present.filter((a) => a.status === "waiting");
+  allocate(held.wait, waiting.map((a) => a.id), WAIT_SPOTS.length);
+  const working = (a: Agent) => a.status === "busy" || a.status === "stuck" || a.status === "error" || !!a.problem;
+  // At the desk: working, or between two turns (an agent is often idle for a moment only).
+  const atDesk = (a: Agent) => (working(a) || !resting(a)) && held.desks.has(a.id);
+  // The lounge: those resting, and anyone working without a free desk.
+  const lounging = present.filter((a) => a.status !== "waiting" && !atDesk(a));
+  allocate(held.lounge, lounging.map((a) => a.id), LOUNGE_SPOTS.length);
+
+  const owners: (Agent | undefined)[] = desks.map(() => undefined);
+  for (const a of present) {
+    const i = held.desks.get(a.id);
+    if (i !== undefined) owners[i] = a;
+  }
+  let overflow = 0;
+  for (const a of agents) {
+    const slump = a.status === "error" || a.status === "stuck" || !!a.problem;
+    if (a.status === "stopped") {
+      spots.set(a.id, at({ approach: OUTSIDE, yaw: -Math.PI / 2, activity: "idle", leave: true }));
+    } else if (a.role === "coordinator") {
+      if (a.status === "waiting") spots.set(a.id, at({ approach: LEAD_STAND, yaw: facing(LEAD_STAND, VIEWER), activity: "wave" }));
+      else if (working(a) || !resting(a)) spots.set(a.id, at({ approach: LEAD_SEAT, seat: LEAD_SEAT, yaw: LEAD_YAW + Math.PI, activity: slump ? "slump" : working(a) ? "type" : "relax" }));
+      else spots.set(a.id, at({ approach: LEAD_STAND, yaw: facing(LEAD_STAND, VIEWER), activity: "oversee" }));
+    } else if (a.status === "waiting") {
+      const i = held.wait.get(a.id);
+      const base = WAIT_SPOTS[i ?? WAIT_SPOTS.length - 1];
+      const spot = { approach: base, yaw: facing(base, VIEWER), activity: "wave" as Activity };
+      spots.set(a.id, at(i === undefined ? beside(spot, ++overflow) : spot));
+    } else if (atDesk(a)) {
+      const seat = seatOf(desks[held.desks.get(a.id)!]);
+      spots.set(a.id, at({ approach: seat, seat, yaw: Math.PI, activity: slump ? "slump" : working(a) ? "type" : "relax" }));
     } else {
-      const spot = LOUNGE_SPOTS[(hashString(agent.id) + idleN * 3) % LOUNGE_SPOTS.length];
-      out.set(agent.id, { ...spot, id: `lounge:${spot.id}:${agent.id}` });
-      idleN++;
+      const i = held.lounge.get(a.id);
+      const base = LOUNGE_SPOTS[i ?? hashString(a.id) % LOUNGE_SPOTS.length];
+      const spot = working(a) ? { ...base, activity: (slump ? "slump" : "read") as Activity } : base;
+      spots.set(a.id, at(i === undefined ? beside(spot, ++overflow) : spot));
     }
-  });
-  // Desks are laid out again when the team grows or shrinks: a spot that moved is a new destination.
-  for (const [id, spot] of out) out.set(id, { ...spot, id: `${spot.id}@${spot.approach.x.toFixed(2)},${spot.approach.z.toFixed(2)}` });
-  return out;
+  }
+  return { spots, owners };
+}
+
+function place(sim: Sim, spot: Spot) {
+  const dest = spot.seat ?? spot.approach;
+  sim.goal = spot;
+  sim.activity = spot.activity;
+  sim.x = dest.x;
+  sim.z = dest.z;
+  sim.yaw = spot.yaw;
+  sim.phase = "idle";
+  sim.sit = spot.seat ? 1 : 0;
+  sim.walk = 0;
+  sim.fade = fadeAt(sim.x);
+  sim.path = [];
 }
 
 function beginMove(sim: Sim, spot: Spot, nav: NavGrid) {
+  const outside = sim.x < FLOOR.minX + 0.2;
   sim.goal = spot;
   sim.activity = spot.activity;
   sim.t = 0;
-  sim.path = findPath(nav, { x: sim.x, z: sim.z }, spot.approach) ?? [{ x: spot.approach.x, z: spot.approach.z }];
+  if (outside && spot.leave) {
+    sim.path = [OUTSIDE];
+  } else {
+    const from = outside ? DOORSTEP : { x: sim.x, z: sim.z };
+    const to = spot.leave ? DOORSTEP : spot.approach;
+    const path = findPath(nav, from, to) ?? [to];
+    // Through the door: in from outside, and out to it when leaving.
+    sim.path = [...(outside ? [DOORSTEP] : []), ...path, ...(spot.leave ? [OUTSIDE] : [])];
+  }
   sim.pathIdx = 0;
   sim.phase = "walk";
   sim.settleT = 0;
+}
+
+/** Visible in the room, fading out through the door. */
+function fadeAt(x: number) {
+  const edge = FLOOR.minX + 0.3;
+  return x >= edge ? 1 : clamp((x - OUTSIDE.x) / (edge - OUTSIDE.x), 0, 1);
 }
 
 function arrive(sim: Sim) {
@@ -1286,9 +1485,12 @@ function stepSim(sim: Sim, dt: number): boolean {
         sim.phase = "idle";
         sim.x = dest.x;
         sim.z = dest.z;
-        sim.yaw = goal.yaw;
       }
     }
+  } else if (sim.goal && Math.abs(angleDelta(sim.yaw, sim.goal.yaw)) > 0.01) {
+    // Same spot, new activity (waiting now, say): turn to face the right way.
+    sim.yaw = turnTowards(sim.yaw, sim.goal.yaw, TURN_RATE * dt);
+    active = true;
   }
 
   if (sim.phase !== "walk" && sim.walk > 0.01) {
@@ -1300,11 +1502,7 @@ function stepSim(sim: Sim, dt: number): boolean {
     sim.sit = approach(sim.sit, wantSit, dt * 4);
     active = true;
   }
-  const wantFade = sim.goal?.id.startsWith("aside:") ? 0.38 : 1;
-  if (Math.abs(sim.fade - wantFade) > 0.005) {
-    sim.fade = approach(sim.fade, wantFade, dt * 2.5);
-    active = true;
-  }
+  sim.fade = fadeAt(sim.x);
   return active;
 }
 
@@ -1334,28 +1532,122 @@ function separate(list: Sim[]) {
 }
 
 /* ------------------------------------------------------------------ */
+/* Messages in the scene                                              */
+/* ------------------------------------------------------------------ */
+
+/** The human, for messages to and from them: up front, towards the viewer. */
+const HUMAN_AT = { x: 7.2, y: 3.2, z: 7.6 };
+/** Kinds that don't fly across the room: Symbio's notes, and the human's own chats with an agent. */
+const QUIET_KINDS = new Set(["system", "chat"]);
+
+interface Flight {
+  id: string;
+  from: string;
+  to: string;
+  kind: string;
+  start: number;
+}
+
+function messageTone(kind: string): "urgent" | "question" | "request" | "info" {
+  if (kind === "urgent" || kind === "blocking" || kind === "alert") return "urgent";
+  if (kind === "needs-human" || kind === "question" || kind === "form" || kind === "approval" || kind === "permission") return "question";
+  if (kind === "request" || kind === "asset-request") return "request";
+  return "info";
+}
+
+/** The first words of a message, as plain text, for a bubble. */
+export function preview(text: string, max = 72): string {
+  const plain = text
+    .replace(/```[\s\S]*?```/g, " ")
+    .replace(/!?\[([^\]]*)\]\([^)]*\)/g, "$1")
+    .replace(/[#>*_`~|-]+/g, " ")
+    .replace(/\s+/g, " ")
+    .trim();
+  return plain.length > max ? `${plain.slice(0, max - 1).trimEnd()}…` : plain;
+}
+
+/** A message flying from its sender to its recipient, in an arc over the room. */
+function Envelope({ flight, where, color, onDone }: { flight: Flight; where: (id: string) => { x: number; y: number; z: number } | null; color: string; onDone: (id: string) => void }) {
+  const ref = useRef<Group>(null);
+  const done = useRef(false);
+  useFrame(() => {
+    const g = ref.current;
+    const a = where(flight.from);
+    const b = where(flight.to);
+    if (!g || done.current) return;
+    if (!a || !b) {
+      done.current = true;
+      onDone(flight.id);
+      return;
+    }
+    const duration = clamp(Math.hypot(b.x - a.x, b.z - a.z) / 5, 0.9, 2.2);
+    const t = (performance.now() - flight.start) / 1000 / duration;
+    if (t >= 1) {
+      g.visible = false;
+      done.current = true;
+      onDone(flight.id);
+      return;
+    }
+    const k = smooth(clamp(t, 0, 1));
+    g.position.set(a.x + (b.x - a.x) * k, a.y + (b.y - a.y) * k + Math.sin(Math.PI * k) * 1.1, a.z + (b.z - a.z) * k);
+    g.rotation.set(0, yawTowards(a, b), Math.sin(t * 14) * 0.18);
+    g.visible = true;
+  });
+  return (
+    <group ref={ref} visible={false}>
+      <mesh>
+        <boxGeometry args={[0.3, 0.2, 0.03]} />
+        <meshStandardMaterial color="#f2f1ec" emissive={color} emissiveIntensity={0.25} roughness={0.5} />
+      </mesh>
+      {[-1, 1].map((side) => (
+        <mesh key={side} position={[side * 0.075, 0.04, 0.017]} rotation={[0, 0, side * 0.6]}>
+          <boxGeometry args={[0.18, 0.02, 0.005]} />
+          <meshBasicMaterial color={color} />
+        </mesh>
+      ))}
+    </group>
+  );
+}
+
+/* ------------------------------------------------------------------ */
 /* Scene                                                              */
 /* ------------------------------------------------------------------ */
 
-function OfficeScene({
-  agents,
-  palette: p,
-  focusId,
-  selectedId,
-  leadLabel,
-  onHover,
-  onSelect,
-}: {
+interface SceneProps {
   agents: Agent[];
+  log: LoggedMessage[] | null;
   palette: Palette;
   focusId: string | null;
   selectedId: string | null;
   leadLabel: string;
   onHover: (id: string | null) => void;
   onSelect: (id: string) => void;
-}) {
-  const desks = useMemo(() => deskSlots(agents.length), [agents.length]);
+  onOpenMessage: (id: string) => void;
+}
+
+function OfficeScene({ agents, log, palette: p, focusId, selectedId, leadLabel, onHover, onSelect, onOpenMessage }: SceneProps) {
+  // The larger layout once the team outgrows the small one; it stays, so desks don't move back and forth.
+  const large = useRef(false);
+  if (agents.filter((a) => a.role !== "coordinator" && a.status !== "stopped").length > SMALL_TEAM) large.current = true;
+  const desks = useMemo(() => deskSlots(large.current), [large.current]);
   const nav = useMemo(() => new NavGrid(roomObstacles(desks)), [desks]);
+  const held = useRef<Held>({ desks: new Map(), lounge: new Map(), wait: new Map() });
+  // An agent that has just finished a turn stays at its desk a while: often the next one comes soon,
+  // and walking to the lounge and back every time would make the room restless.
+  const idleSince = useRef(new Map<string, number>());
+  const placed = useRef(false);
+  const [now, setNow] = useState(() => Date.now());
+  for (const a of agents) {
+    if (a.status !== "idle" || a.problem) idleSince.current.delete(a.id);
+    else if (!idleSince.current.has(a.id)) idleSince.current.set(a.id, placed.current ? Date.now() : 0);
+  }
+  useEffect(() => {
+    const timer = setInterval(() => setNow(Date.now()), 5000);
+    return () => clearInterval(timer);
+  }, []);
+  const resting = (a: Agent) => now - (idleSince.current.get(a.id) ?? now) >= REST_AFTER_MS;
+  const restKey = agents.map((a) => (resting(a) ? "r" : "-")).join("");
+  const { spots, owners } = useMemo(() => assignSpots(agents, desks, held.current, resting), [agents, desks, restKey]);
   const simsRef = useRef(new Map<string, Sim>());
   const activeRef = useRef(false);
   const setFrameloop = useThree((s) => s.setFrameloop);
@@ -1364,10 +1656,10 @@ function OfficeScene({
   // Sims are created lazily and keyed by agent id, so they keep their position across polls.
   const sims = useMemo(
     () =>
-      agents.map((agent, i) => {
+      agents.map((agent) => {
         let sim = simsRef.current.get(agent.id);
         if (!sim) {
-          sim = createSim(agent, i);
+          sim = createSim(agent);
           simsRef.current.set(agent.id, sim);
         }
         return sim;
@@ -1376,7 +1668,6 @@ function OfficeScene({
   );
 
   useEffect(() => {
-    const spots = assignSpots(agents, desks);
     const live = new Set(agents.map((a) => a.id));
     for (const id of [...simsRef.current.keys()]) if (!live.has(id)) simsRef.current.delete(id);
     let started = false;
@@ -1384,30 +1675,84 @@ function OfficeScene({
       const sim = simsRef.current.get(agent.id);
       const spot = spots.get(agent.id);
       if (!sim || !spot) continue;
-      if (sim.goal?.id !== spot.id) {
+      // The team as it is when the tab opens is placed at once; only later changes walk.
+      if (!placed.current) place(sim, spot);
+      else if (sim.goal?.id !== spot.id) {
         beginMove(sim, spot, nav);
         started = true;
-      } else if (sim.activity !== spot.activity) {
+      } else if (sim.activity !== spot.activity || sim.goal.yaw !== spot.yaw) {
+        sim.goal = spot;
         sim.activity = spot.activity;
         sim.t = 0;
+        started = true;
       }
     }
-    if (started) {
-      setFrameloop("always");
-      invalidate();
-    }
-  }, [agents, desks, nav, setFrameloop, invalidate]);
+    placed.current = true;
+    if (started) setFrameloop("always");
+    invalidate();
+  }, [agents, spots, nav, setFrameloop, invalidate]);
 
-  // A hidden tab doesn't render; come back to the loop it left.
+  // Messages as they happen: an envelope flies from sender to recipient, and the sender says it in a bubble.
+  const seen = useRef<Set<string> | null>(null);
+  const [flights, setFlights] = useState<Flight[]>([]);
+  const [bubbles, setBubbles] = useState<Record<string, Bubble & { until: number }>>({});
+  const flightsRef = useRef(flights);
+  flightsRef.current = flights;
+  useEffect(() => {
+    if (!log) return;
+    // What was said before the scene opened is history; the last few seconds' still fly.
+    seen.current ??= new Set(log.filter((m) => m.time < Date.now() - 3000).map((m) => m.id));
+    const known = (id: string) => id === "human" || agents.some((a) => a.id === id);
+    const fresh = log.filter((m) => !seen.current!.has(m.id));
+    for (const m of fresh) seen.current.add(m.id);
+    const shown = fresh.filter((m) => !QUIET_KINDS.has(m.kind) && known(m.from) && known(m.to) && m.from !== m.to).slice(-8);
+    if (!shown.length) return;
+    const now = performance.now();
+    setFlights((f) => [...f, ...shown.map((m, i) => ({ id: m.id, from: m.from, to: m.to, kind: m.kind, start: now + i * 250 }))]);
+    setBubbles((b) => {
+      const next = { ...b };
+      for (const m of shown) if (m.from !== "human") next[m.from] = { id: m.id, text: preview(m.text), kind: messageTone(m.kind), until: Date.now() + 6000 };
+      return next;
+    });
+    setFrameloop("always");
+    invalidate();
+  }, [log, agents, setFrameloop, invalidate]);
+  useEffect(() => {
+    const ids = Object.keys(bubbles);
+    if (!ids.length) return;
+    const soonest = Math.min(...ids.map((id) => bubbles[id].until));
+    const timer = setTimeout(() => setBubbles((b) => Object.fromEntries(Object.entries(b).filter(([, v]) => v.until > Date.now()))), Math.max(50, soonest - Date.now()));
+    return () => clearTimeout(timer);
+  }, [bubbles]);
+  const where = (id: string) => {
+    if (id === "human") return HUMAN_AT;
+    const sim = simsRef.current.get(id);
+    return sim ? { x: sim.x, y: sim.sit > 0.5 ? 1.15 : 1.35, z: sim.z } : null;
+  };
+  const landed = (id: string) => setFlights((f) => f.filter((x) => x.id !== id));
+  const envelopeColor = (kind: string) => {
+    const tone = messageTone(kind);
+    return tone === "urgent" ? p.red : tone === "question" ? p.amber : tone === "request" ? p.accent : p.green;
+  };
+
+  // A hidden page doesn't render; come back to the loop it left.
   useEffect(() => {
     const onVisibility = () => setFrameloop(document.hidden ? "never" : activeRef.current ? "always" : "demand");
     document.addEventListener("visibilitychange", onVisibility);
     return () => document.removeEventListener("visibilitychange", onVisibility);
   }, [setFrameloop]);
 
+  // Between walks, the agents still type, wave and look around: a gentler 24 frames a second is enough.
+  useEffect(() => {
+    const timer = setInterval(() => {
+      if (!document.hidden && !activeRef.current) invalidate();
+    }, 1000 / 24);
+    return () => clearInterval(timer);
+  }, [invalidate]);
+
   useFrame((_, delta) => {
     const dt = Math.min(delta, 0.05);
-    let active = false;
+    let active = flightsRef.current.length > 0;
     for (const sim of simsRef.current.values()) if (stepSim(sim, dt)) active = true;
     separate([...simsRef.current.values()]);
     if (active !== activeRef.current) {
@@ -1416,17 +1761,21 @@ function OfficeScene({
     }
   }, -1);
 
+  const leadTone = agents.find((a) => a.role === "coordinator");
   return (
     <>
       <Room desks={desks} p={p} />
+      <Desk position={LEAD_DESK} yaw={LEAD_YAW} tone={leadTone ? toneOf(leadTone) : "stopped"} p={p} />
       {desks.map((desk, i) => (
-        <Desk key={agents[i]?.id ?? i} position={desk} tone={toneOf(agents[i])} p={p} />
+        <Desk key={`${desk.x}:${desk.z}`} position={desk} tone={owners[i] ? toneOf(owners[i]!) : "stopped"} p={p} />
       ))}
       {agents.map((agent, i) => (
         <Character
           key={agent.id}
           agent={agent}
           sim={sims[i]}
+          bubble={bubbles[agent.id]}
+          onOpenMessage={onOpenMessage}
           tone={toneOf(agent)}
           palette={p}
           focused={focusId === agent.id}
@@ -1436,24 +1785,19 @@ function OfficeScene({
           onSelect={onSelect}
         />
       ))}
+      {flights.map((f) => (
+        <Envelope key={f.id} flight={f} where={where} color={envelopeColor(f.kind)} onDone={landed} />
+      ))}
     </>
   );
 }
 
-function Scene(props: {
-  agents: Agent[];
-  palette: Palette;
-  focusId: string | null;
-  selectedId: string | null;
-  leadLabel: string;
-  onHover: (id: string | null) => void;
-  onSelect: (id: string) => void;
-}) {
+function Scene(props: SceneProps) {
   return (
     <Canvas
       frameloop="demand"
       dpr={[1, 1.5]}
-      camera={{ position: [12, 10.5, 14], fov: 35, near: 0.1, far: 200 }}
+      camera={{ position: [VIEWER.x, 10.5, VIEWER.z], fov: 35, near: 0.1, far: 200 }}
       gl={{ antialias: true, alpha: true }}
       onPointerMissed={() => props.onHover(null)}
     >
@@ -1549,15 +1893,21 @@ function Detail({ agent, plan }: { agent: Agent; plan: Plan | null }) {
   );
 }
 
-export function Office({ project, plan }: { project: Project; plan: Plan | null }) {
+export function Office({ project, plan, log, onOpenAgent }: { project: Project; plan: Plan | null; log: LoggedMessage[] | null; onOpenAgent?: (agentId: string) => void }) {
   const { t } = useI18n();
   const [hovered, setHovered] = useState<string | null>(null);
   const [selected, setSelected] = useState<string | null>(() => project.agents[0]?.id ?? null);
+  const [onlySelected, setOnlySelected] = useState(false);
+  const [showStopped, setShowStopped] = useState(false);
+  const [highlight, setHighlight] = useState<{ id: string; at: number } | null>(null);
   const agents = project.agents;
   const p = palette();
   const canRender3d = useMemo(webglAvailable, []);
   const focusId = hovered ?? selected;
   const focus = agents.find((a) => a.id === focusId) ?? null;
+  const chosen = agents.find((a) => a.id === selected) ?? null;
+  const present = agents.filter((a) => a.status !== "stopped");
+  const stopped = agents.filter((a) => a.status === "stopped");
 
   if (agents.length === 0) {
     return (
@@ -1569,6 +1919,30 @@ export function Office({ project, plan }: { project: Project; plan: Plan | null 
     );
   }
 
+  const shownLog = onlySelected && chosen && log ? log.filter((m) => m.from === chosen.id || m.to === chosen.id) : log;
+  const openMessage = (id: string) => {
+    const m = log?.find((x) => x.id === id);
+    if (m && onlySelected && chosen && m.from !== chosen.id && m.to !== chosen.id) setOnlySelected(false);
+    setHighlight({ id, at: Date.now() });
+  };
+  const chip = (agent: Agent) => (
+    <button
+      key={agent.id}
+      type="button"
+      className={`office-chip ${focus?.id === agent.id ? "on" : ""} ${agent.status === "stopped" ? "away" : ""}`}
+      onMouseEnter={() => setHovered(agent.id)}
+      onMouseLeave={() => setHovered(null)}
+      onFocus={() => setHovered(agent.id)}
+      onBlur={() => setHovered(null)}
+      onClick={() => setSelected(agent.id)}
+      aria-pressed={selected === agent.id}
+      data-testid="office-agent"
+      data-agent-id={agent.id}
+    >
+      <span className={`dot ${dotOf(agent)}`} />
+      {agent.name}
+    </button>
+  );
   const unavailable = <div className="office-fallback">{t("office.unavailable")}</div>;
   return (
     <div className="office" data-testid="office-view">
@@ -1578,19 +1952,21 @@ export function Office({ project, plan }: { project: Project; plan: Plan | null 
             <h2>{t("project.tab.office")}</h2>
             <p className="subtle small">{t("office.subtitle")}</p>
           </div>
-          <span className="office-count">{t("office.count", { n: agents.length })}</span>
+          <span className="office-count">{t("office.count", { n: present.length })}</span>
         </div>
         <div className="office-canvas" data-testid="office-canvas">
           {canRender3d ? (
             <SceneBoundary fallback={unavailable}>
               <Scene
                 agents={agents}
+                log={log}
                 palette={p}
                 focusId={focusId}
                 selectedId={selected}
                 leadLabel={t("project.agent.lead")}
                 onHover={setHovered}
                 onSelect={setSelected}
+                onOpenMessage={openMessage}
               />
             </SceneBoundary>
           ) : (
@@ -1598,24 +1974,13 @@ export function Office({ project, plan }: { project: Project; plan: Plan | null 
           )}
         </div>
         <div className="office-roster" aria-label={t("project.team")}>
-          {agents.map((agent) => (
-            <button
-              key={agent.id}
-              type="button"
-              className={`office-chip ${focus?.id === agent.id ? "on" : ""}`}
-              onMouseEnter={() => setHovered(agent.id)}
-              onMouseLeave={() => setHovered(null)}
-              onFocus={() => setHovered(agent.id)}
-              onBlur={() => setHovered(null)}
-              onClick={() => setSelected(agent.id)}
-              aria-pressed={selected === agent.id}
-              data-testid="office-agent"
-              data-agent-id={agent.id}
-            >
-              <span className={`dot ${dotOf(agent)}`} />
-              {agent.name}
+          {present.map(chip)}
+          {stopped.length > 0 && (
+            <button type="button" className="office-chip away" onClick={() => setShowStopped(!showStopped)} aria-expanded={showStopped} data-testid="office-stopped">
+              {t(showStopped ? "office.stopped.hide" : "office.stopped.show", { n: stopped.length })}
             </button>
-          ))}
+          )}
+          {showStopped && stopped.map(chip)}
         </div>
         <div className="office-credit" data-testid="office-credit">
           <a href="https://github.com/vitormenoli/agent-office-3d" target="_blank" rel="noreferrer">
@@ -1623,8 +1988,22 @@ export function Office({ project, plan }: { project: Project; plan: Plan | null 
           </a>
         </div>
       </section>
-      <aside className="office-detail" data-testid="office-detail">
-        {focus ? <Detail agent={focus} plan={plan} /> : <p className="subtle small">{t("office.hint")}</p>}
+      <aside className="office-side">
+        <div className="office-detail" data-testid="office-detail">
+          {focus ? <Detail agent={focus} plan={plan} /> : <p className="subtle small">{t("office.hint")}</p>}
+        </div>
+        <div className="office-messages" data-testid="office-messages">
+          <div className="office-messages-head">
+            <h3>{t("office.messages")}</h3>
+            <span className="spacer" />
+            {chosen && (
+              <label className="check small">
+                <input type="checkbox" checked={onlySelected} onChange={(e) => setOnlySelected(e.target.checked)} /> {t("office.onlyAgent", { name: chosen.name })}
+              </label>
+            )}
+          </div>
+          <Messages project={project} log={shownLog} onOpenAgent={onOpenAgent} highlight={highlight} compact />
+        </div>
       </aside>
     </div>
   );

@@ -5,11 +5,16 @@ versions follow [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
-- **Office** ([#102](https://github.com/linkzy/symbio/pull/102), by [@wesleyhjpr](https://github.com/wesleyhjpr)). A new
-  tab with a live 3D view of the team in a small office: each agent is a character that walks to its desk and works,
-  waits, rests in the lounge or steps aside as its status changes; picking one shows its role, purpose and current
-  task. Adapted from [agent-office-3d](https://github.com/vitormenoli/agent-office-3d) (MIT), credited in
-  `THIRD-PARTY-NOTICES.md`. It's only downloaded when the tab is opened, and without WebGL the tab still lists the team.
+- **Office** ([#102](https://github.com/linkzy/symbio/pull/102), by [@wesleyhjpr](https://github.com/wesleyhjpr); and
+  [#97](https://github.com/linkzy/symbio/issues/97)). A new tab with the team at work in a small 3D office, live. Each
+  agent is a character: helpers work at their own desk (and stay there between turns), rest in the lounge, and leave
+  through the door when stopped; new ones come in through it. core has its own desk facing you and looks over the room
+  between turns, and an agent waiting for you comes to the front and waves. Messages between agents fly across the
+  room and show in a bubble over the sender; the message list, which was the Messages tab, is now beside the scene
+  (only one agent's, if you like), and picking a bubble finds the message in it. Large teams get a larger room. Adapted
+  from [agent-office-3d](https://github.com/vitormenoli/agent-office-3d) (MIT), credited in `THIRD-PARTY-NOTICES.md`.
+  It's only downloaded when the tab is opened, and without WebGL the tab still has the roster and the messages.
+- **An agent's red dot stays a dot** when it needs attention (it showed as a red blob).
 - **Windows PowerShell 5 refusing npm** ("running scripts is disabled on this system", Windows' default execution
   policy). Agents' PowerShell now runs npm's and other tools' script shims anyway: Symbio allows local scripts (RemoteSigned)
   for the processes it starts only, leaving the computer's setting as it is. Where Symbio tells you to type an npm

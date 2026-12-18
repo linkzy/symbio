@@ -164,7 +164,8 @@ input[type="checkbox"], input[type="radio"] { accent-color: var(--accent); margi
 .dot.busy { background: var(--green); }
 .dot.busy::after { content: ""; position: absolute; inset: -3px; border-radius: 50%; border: 1.5px solid var(--green); opacity: 0; animation: ping 1.8s ease-out infinite; }
 .dot.waiting { background: var(--amber); }
-.dot.stuck, .dot.error { background: var(--red); }
+/* Not the .error box: a dot stays a dot. */
+.dot.stuck, .dot.error { background: var(--red); padding: 0; border: 0; }
 .dot.stopped { background: transparent; border: 1.5px solid var(--text-3); }
 @keyframes ping { 0% { transform: scale(0.6); opacity: 0.8; } 100% { transform: scale(1.9); opacity: 0; } }
 
@@ -1359,8 +1360,8 @@ body.resizing iframe { pointer-events: none; }
 .symbio-off p { color: var(--text-2); max-width: 460px; }
 
 /* Office (Office.tsx): a quiet miniature of the team; the list and details work without WebGL. */
-.office { display: grid; grid-template-columns: minmax(0, 1fr) 280px; gap: 12px; height: 100%; min-height: 0; padding: 12px 14px 14px; }
-.office-stage, .office-detail { display: flex; flex-direction: column; min-width: 0; min-height: 0; border: 1px solid var(--border); border-radius: var(--r-lg); background: var(--panel); }
+.office { display: grid; grid-template-columns: minmax(0, 1fr) minmax(300px, 380px); gap: 12px; height: 100%; min-height: 0; padding: 12px 14px 14px; }
+.office-stage, .office-detail, .office-messages { display: flex; flex-direction: column; min-width: 0; min-height: 0; border: 1px solid var(--border); border-radius: var(--r-lg); background: var(--panel); }
 .office-stage-head { display: flex; align-items: flex-start; justify-content: space-between; gap: 12px; padding: 12px 14px 10px; }
 .office-stage-head h2 { font-size: 14px; }
 .office-count { flex: none; padding: 2px 8px; border: 1px solid var(--border-strong); border-radius: 999px; color: var(--text-2); font-size: 11px; }
@@ -1371,7 +1372,18 @@ body.resizing iframe { pointer-events: none; }
 .office-chip { display: inline-flex; align-items: center; gap: 6px; padding: 4px 9px; border: 1px solid var(--border-strong); border-radius: 999px; background: var(--surface); color: var(--text-2); font: inherit; font-size: 12px; cursor: pointer; }
 .office-chip:hover, .office-chip.on { border-color: var(--accent); color: var(--text); background: var(--accent-soft); }
 .office-chip.on .dot { box-shadow: 0 0 0 2px var(--panel); }
-.office-detail { gap: 16px; padding: 14px; overflow: auto; }
+.office-chip.away { border-style: dashed; color: var(--text-3); }
+.office-side { display: flex; flex-direction: column; gap: 12px; min-width: 0; min-height: 0; }
+.office-detail { flex: none; gap: 12px; padding: 14px; max-height: 42%; overflow: auto; }
+.office-messages { flex: 1; overflow: hidden; }
+.office-messages-head { display: flex; align-items: center; gap: 8px; padding: 10px 12px 0; }
+.office-messages-head h3 { font-size: 13px; }
+.office-messages .chat { flex: 1; }
+.chat.compact .timeline-toolbar { padding: 6px 12px; border-bottom: 1px solid var(--border); }
+.chat.compact .timeline-inner { padding: 0 12px; }
+.chat.compact .event { font-size: 12.5px; }
+.event.flash { animation: event-flash 1.6s ease-out; }
+@keyframes event-flash { from { background: var(--accent-soft); } to { background: transparent; } }
 .office-detail-head { display: flex; align-items: center; gap: 10px; }
 .office-detail-name { font-size: 14px; font-weight: 600; overflow-wrap: anywhere; }
 .office-detail-status { font-size: 12px; color: var(--text-2); }
@@ -1386,9 +1398,17 @@ body.resizing iframe { pointer-events: none; }
 .office-task-id { margin-right: 4px; color: var(--accent-text); font-family: var(--mono); font-size: 11px; }
 .office-label { display: inline-flex; align-items: center; gap: 4px; padding: 2px 6px; border: 1px solid var(--border-strong); border-radius: 999px; background: color-mix(in srgb, var(--panel) 92%, transparent); box-shadow: 0 3px 10px rgba(0, 0, 0, 0.35); color: var(--text); font-family: var(--font); font-size: 11px; line-height: 1.4; white-space: nowrap; user-select: none; }
 .office-label.on { border-color: var(--accent); }
+.office-label-stack { position: relative; }
+.office-bubble { position: absolute; bottom: calc(100% + 6px); left: 50%; transform: translateX(-50%); width: max-content; max-width: 220px; padding: 5px 9px; border: 1px solid var(--border-strong); border-radius: 10px; background: var(--panel); box-shadow: 0 4px 14px rgba(0, 0, 0, 0.35); color: var(--text); font: inherit; font-family: var(--font); font-size: 11px; line-height: 1.35; text-align: left; white-space: normal; cursor: pointer; animation: bubble-in 0.2s ease-out; }
+.office-bubble::after { content: ""; position: absolute; top: 100%; left: 50%; margin-left: -5px; border: 5px solid transparent; border-top-color: var(--border-strong); }
+.office-bubble:hover { border-color: var(--accent); }
+.office-bubble.request { border-color: var(--accent); }
+.office-bubble.question { border-color: var(--amber); }
+.office-bubble.urgent { border-color: var(--red); }
+@keyframes bubble-in { from { opacity: 0; transform: translate(-50%, 4px); } to { opacity: 1; transform: translate(-50%, 0); } }
 .office-label.faded { opacity: 0.55; }
 .office-label-lead { padding-left: 4px; border-left: 1px solid var(--border-strong); color: var(--accent-text); font-size: 10px; }
 .office-loading { display: grid; place-items: center; height: 100%; }
 .office-credit { padding: 0 12px 10px; color: var(--text-3); font-size: 10.5px; }
 .office-credit a:hover { color: var(--accent-text); }
-@media (max-width: 760px) { .office { grid-template-columns: 1fr; grid-template-rows: minmax(240px, 1fr) auto; } .office-detail { max-height: 45vh; } }
+@media (max-width: 760px) { .office { display: flex; flex-direction: column; height: auto; } .office-stage, .office-side { flex: none; min-height: auto; } .office-canvas { flex: none; height: 52vh; } .office-detail { max-height: none; } .office-messages { flex: none; height: 70vh; } }

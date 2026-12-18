@@ -56,7 +56,21 @@ export function useProjectLog(projectId: string) {
   return log;
 }
 
-export function Messages({ project, log, onOpenAgent }: { project: Project; log: LoggedMessage[] | null; onOpenAgent?: (agentId: string) => void }) {
+export function Messages({
+  project,
+  log,
+  onOpenAgent,
+  highlight,
+  compact,
+}: {
+  project: Project;
+  log: LoggedMessage[] | null;
+  onOpenAgent?: (agentId: string) => void;
+  /** A message to scroll to and flash (picked in the Office's scene); `at` repeats it. */
+  highlight?: { id: string; at: number } | null;
+  /** In a side panel: tighter, without the introduction. */
+  compact?: boolean;
+}) {
   const { t } = useI18n();
   const [hideChat, setHideChat] = useState(true);
   const scroller = useRef<HTMLDivElement>(null);
@@ -70,10 +84,23 @@ export function Messages({ project, log, onOpenAgent }: { project: Project; log:
     if (el) el.scrollTop = el.scrollHeight;
   }, [shown.length]);
 
+  const flashed = useRef(0);
+  useEffect(() => {
+    if (!highlight || flashed.current === highlight.at) return;
+    if (hideChat && log?.find((m) => m.id === highlight.id)?.kind === "chat") setHideChat(false);
+    const el = scroller.current?.querySelector<HTMLElement>(`[data-message-id="${CSS.escape(highlight.id)}"]`);
+    if (!el) return;
+    flashed.current = highlight.at;
+    el.scrollIntoView({ block: "center", behavior: "smooth" });
+    el.classList.remove("flash");
+    void el.offsetWidth;
+    el.classList.add("flash");
+  }, [highlight, shown.length]);
+
   return (
-    <div className="chat">
+    <div className={`chat ${compact ? "compact" : ""}`}>
       <div className="timeline-toolbar">
-        <span>{t("work.messages.intro")}</span>
+        {!compact && <span>{t("work.messages.intro")}</span>}
         <span className="spacer" />
         <label className="check">
           <input type="checkbox" checked={hideChat} onChange={(e) => setHideChat(e.target.checked)} /> {t("work.messages.hideChats")}
@@ -92,7 +119,7 @@ export function Messages({ project, log, onOpenAgent }: { project: Project; log:
             const quiet = m.kind === "system" || m.kind === "chat";
             const from = name(m.from);
             return (
-              <div key={m.id} className={`event ${quiet ? "quiet" : ""} ${open.has(m.id) ? "open" : ""}`}>
+              <div key={m.id} className={`event ${quiet ? "quiet" : ""} ${open.has(m.id) ? "open" : ""}`} data-message-id={m.id}>
                 <Avatar name={from} kind={m.from === "human" ? "human" : m.from === "symbio" ? "system" : "agent"} />
                 <div style={{ minWidth: 0 }}>
                   <div className="event-head">

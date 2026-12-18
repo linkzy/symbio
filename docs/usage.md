@@ -138,7 +138,7 @@ itself. Whoever gets in controls your agents, so keep the link and code to yours
    asking.
 4. **Watch and steer.** Helpers appear in the sidebar as core creates them. Click any agent to read
    its conversation or message it directly, change its model from its header, or stop and restart
-   it. The **Messages** tab shows all traffic between agents. To move the project to another agent
+   it. The **Office** tab shows the team at work, with all the traffic between agents. To move the project to another agent
    runtime later: its **Settings → Agent runtime**.
 5. **Answer what needs you.** Questions, decisions, approvals and permission requests show up in
    **Needs you** (top right) and in the relevant chat.

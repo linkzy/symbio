@@ -10,7 +10,6 @@ import {
   Lock,
   LockOpen,
   MessageSquare,
-  MessagesSquare,
   Paperclip,
   Pause,
   Play,
@@ -36,7 +35,7 @@ import { Kanban } from "./Kanban";
 import { ScheduledJobs } from "./Jobs";
 import { showProjectSettings } from "./SettingsTabs";
 import { NewHelperDialog } from "./NewHelper";
-import { Messages, useProjectLog } from "./Messages";
+import { useProjectLog } from "./Messages";
 import { ProjectMenu } from "./ProjectMenu";
 import { ProjectSettings } from "./ProjectSettings";
 import { Avatar, EmptyState, statusText, waitsForPinnedModel } from "./ui";
@@ -45,13 +44,15 @@ import { useI18n } from "./i18n";
 // Three.js and its helpers are only downloaded when someone opens the Office tab.
 const Office = lazy(() => import("./Office").then((module) => ({ default: module.Office })));
 
-type Tab = "chat" | "plan" | "office" | "explorer" | "messages" | "docs" | "files" | "settings";
+type Tab = "chat" | "plan" | "office" | "explorer" | "docs" | "files" | "settings";
 // The Workbench layout keeps the chat on the right and the Explorer in its side bar; its middle has
 // tabs, opened from the activity bar or the Explorer and closed like an editor's.
 type CenterView = Exclude<Tab, "chat" | "explorer">;
 type OpenTab = { view: CenterView } | { file: ExplorerPick };
 const tabKey = (t: OpenTab) => ("view" in t ? t.view : `file:${t.file.agentId ?? ""}|${t.file.path}`);
-const CENTER_VIEWS: CenterView[] = ["plan", "office", "messages", "docs", "files", "settings"];
+const CENTER_VIEWS: CenterView[] = ["plan", "office", "docs", "files", "settings"];
+// The Messages tab is now part of the Office (#97): a tab remembered from before opens the Office.
+const renamed = (view: string) => (view === "messages" ? "office" : view);
 
 // Column widths the human dragged, kept in the browser.
 function useWidth(key: string, initial: number): [number, (w: number) => void] {
@@ -81,7 +82,8 @@ export function ProjectView({ projectId }: { projectId: string }) {
   const [selected, setSelected] = useRemembered<string | null>(`symbio:agent:${projectId}`, null);
   const [newHelper, setNewHelper] = useState(false);
   const [starting, setStarting] = useState(false);
-  const [tab, setTab] = useRemembered<Tab>(`symbio:tab:${projectId}`, "chat");
+  const [rememberedTab, setTab] = useRemembered<Tab>(`symbio:tab:${projectId}`, "chat");
+  const tab = renamed(rememberedTab) as Tab;
   const [inboxOpen, setInboxOpen] = useState(false);
   // On phones the team sidebar is a drawer, opened from the button before the tabs.
   const [teamOpen, setTeamOpen] = useState(false);
@@ -93,8 +95,12 @@ export function ProjectView({ projectId }: { projectId: string }) {
   const wide = useWide(1100);
   const workbench = layout === "workbench" && wide;
   const [sideView, setSideView] = useRemembered<"team" | "explorer" | null>(`symbio:wb-side:${projectId}`, "team");
-  const [openTabs, setOpenTabs] = useRemembered<OpenTab[]>(`symbio:wb-tabs:${projectId}`, [{ view: "plan" }]);
-  const [activeKey, setActiveKey] = useRemembered<string | null>(`symbio:wb-active:${projectId}`, "plan");
+  const [rememberedTabs, setOpenTabs] = useRemembered<OpenTab[]>(`symbio:wb-tabs:${projectId}`, [{ view: "plan" }]);
+  const openTabs = rememberedTabs
+    .map((o) => ("view" in o ? { view: renamed(o.view) as CenterView } : o))
+    .filter((o, i, all) => all.findIndex((x) => tabKey(x) === tabKey(o)) === i);
+  const [rememberedActive, setActiveKey] = useRemembered<string | null>(`symbio:wb-active:${projectId}`, "plan");
+  const activeKey = rememberedActive && renamed(rememberedActive);
   const [explorerAgent, setExplorerAgent] = useState<string | null>(null);
   const [sideWidth, setSideWidth] = useWidth("symbio:wb-side-width", 260);
   const [chatWidth, setChatWidth] = useWidth("symbio:wb-chat-width", 420);
@@ -217,7 +223,6 @@ export function ProjectView({ projectId }: { projectId: string }) {
     },
     { id: "office", label: t("project.tab.office"), icon: <Armchair size={14} /> },
     { id: "explorer", label: t("project.tab.explorer"), icon: <FolderTree size={14} /> },
-    { id: "messages", label: t("project.tab.messages"), icon: <MessagesSquare size={14} /> },
     { id: "docs", label: t("project.tab.docs"), icon: <BookOpen size={14} /> },
     { id: "files", label: t("project.tab.files"), icon: <Paperclip size={14} /> },
     { id: "settings", label: t("project.tab.settings"), icon: <Settings2 size={14} /> },
@@ -397,10 +402,8 @@ export function ProjectView({ projectId }: { projectId: string }) {
       </div>
     ) : which === "office" ? (
       <Suspense fallback={<div className="office-loading subtle small">{t("office.loading")}</div>}>
-        <Office project={project} plan={plan} />
+        <Office project={project} plan={plan} log={log} onOpenAgent={(id) => select(id)} />
       </Suspense>
-    ) : which === "messages" ? (
-      <Messages project={project} log={log} onOpenAgent={(id) => select(id)} />
     ) : which === "settings" ? (
       <ProjectSettings key={project.id} project={project} onChanged={setProject} />
     ) : which === "file" ? (
@@ -452,7 +455,6 @@ export function ProjectView({ projectId }: { projectId: string }) {
     const viewIcon: Record<CenterView, React.ReactNode> = {
       plan: <KanbanSquare size={20} />,
       office: <Armchair size={20} />,
-      messages: <MessagesSquare size={20} />,
       docs: <BookOpen size={20} />,
       files: <Paperclip size={20} />,
       settings: <Settings2 size={20} />,

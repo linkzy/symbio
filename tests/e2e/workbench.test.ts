@@ -40,15 +40,15 @@ test("the Workbench layout keeps the chat on the right while the middle shows th
   await page.getByRole("button", { name: "Close brief.md" }).click();
   assert.equal(await page.locator(".wb-center .tab", { hasText: "brief.md" }).count(), 0);
 
-  // The plan, messages, docs, files and settings open from the activity bar as tabs that close too.
+  // The plan, office, docs, files and settings open from the activity bar as tabs that close too.
   await page.getByRole("button", { name: "Close Plan" }).click();
   await page.locator(".wb-center", { hasText: "Nothing open" }).waitFor();
-  await page.locator(".wb-activity").getByRole("button", { name: "Messages" }).click();
+  await page.locator(".wb-activity").getByRole("button", { name: "Docs" }).click();
   await page.locator(".wb-activity").getByRole("button", { name: "Project settings" }).click();
-  assert.deepEqual(await page.locator(".wb-center .tab").allInnerTexts(), ["Messages", "Settings"]);
+  assert.deepEqual(await page.locator(".wb-center .tab").allInnerTexts(), ["Docs", "Settings"]);
   assert.equal(await page.locator(".wb-center .tab.active").innerText(), "Settings");
   await page.getByRole("button", { name: "Close Settings" }).click();
-  assert.equal(await page.locator(".wb-center .tab.active").innerText(), "Messages", "closing the open tab shows the one before it");
+  assert.equal(await page.locator(".wb-center .tab.active").innerText(), "Docs", "closing the open tab shows the one before it");
 
   // Dragging the chat's border makes it wider, and the width is kept.
   const before = (await chat.boundingBox())!.width;

@@ -109,9 +109,10 @@ between the plan and the merged work, without giving up the plan you approve.
    languages, whether they keep working with the screen off) against a speech service.
 9. **Filters for a project's skills.** ([#60](https://github.com/linkzy/symbio/issues/60)) Project settings → Skills
    gets the library's search and categories, and Select all / Clear for the skills shown.
-10. **Messages as a live graph of the agents.** ([#97](https://github.com/linkzy/symbio/issues/97)) The Messages tab
-    shows the team as it works: agents as nodes, their messages (assignments, reports, questions)
-    flowing between them, who's working or waiting; the list of messages stays, as a secondary panel.
+10. ✅ **Messages as a live view of the agents.** ([#97](https://github.com/linkzy/symbio/issues/97)) Done in the Office
+    tab (built on [#102](https://github.com/linkzy/symbio/pull/102)): messages fly between the agents and show in
+    bubbles, who's working, waiting or stopped shows in where they are and what they do, and the list of messages is
+    a panel beside the scene. The Messages tab became part of it.
 11. **Eyes for agents.** ([#99](https://github.com/linkzy/symbio/issues/99)) Helpers on models that read images look at
     what they build (a screenshot, then `view_image`) before reporting, without core having to tell
     them: frontier models do it on their own, open-weight ones usually don't.
