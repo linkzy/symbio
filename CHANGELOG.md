@@ -5,6 +5,11 @@ versions follow [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+- **Office** ([#102](https://github.com/linkzy/symbio/pull/102), by [@wesleyhjpr](https://github.com/wesleyhjpr)). A new
+  tab with a live 3D view of the team in a small office: each agent is a character that walks to its desk and works,
+  waits, rests in the lounge or steps aside as its status changes; picking one shows its role, purpose and current
+  task. Adapted from [agent-office-3d](https://github.com/vitormenoli/agent-office-3d) (MIT), credited in
+  `THIRD-PARTY-NOTICES.md`. It's only downloaded when the tab is opened, and without WebGL the tab still lists the team.
 - **Windows PowerShell 5 refusing npm** ("running scripts is disabled on this system", Windows' default execution
   policy). Agents' PowerShell now runs npm's and other tools' script shims anyway: Symbio allows local scripts (RemoteSigned)
   for the processes it starts only, leaving the computer's setting as it is. Where Symbio tells you to type an npm
