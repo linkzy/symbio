@@ -1561,7 +1561,7 @@ function OfficeScene({ agents, log, palette: p, focusId, selectedId, leadLabel, 
     setFlights((f) => [...f, ...shown.map((m, i) => ({ id: m.id, from: m.from, to: m.to, kind: m.kind, start: now + i * 250 }))]);
     setBubbles((b) => {
       const next = { ...b };
-      for (const m of shown) if (m.from !== "human") next[m.from] = { id: m.id, text: preview(m.text), kind: messageTone(m.kind), until: Date.now() + 6000 };
+      for (const m of shown) if (m.from !== "human") next[m.from] = { id: m.id, text: preview(m.text), kind: messageTone(m.kind), until: Date.now() + 8000 };
       return next;
     });
     activeRef.current = true;
