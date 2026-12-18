@@ -161,6 +161,7 @@ Collected, not sorted or promised yet.
 
 Newest first; details per version in [CHANGELOG.md](../CHANGELOG.md).
 
+- **0.50.0** — The Office: the team at work in a 3D office that grows with it, with the messages between agents flying across the room and listed beside it (#102 by @wesleyhjpr, #97); the Messages tab is part of it. Agents' PowerShell on Windows runs npm and other script shims even where the computer's policy refuses scripts.
 - **0.49.0** — Task priorities on the board; model fallback that fits the conversation (an unreachable model tried again, a model that holds the conversation, or your choice in Needs you); which skills each agent used; CI on the team's pull requests sends failing work back; start from a GitHub issue or Azure DevOps work item; visual checks with screenshots as evidence; small tasks for small models; projects listed by name.
 - **0.48.0** — Edit, create and delete files from the browser, with `.env` values write-only (#89). An OpenCode on the computer that's too old (1.x) is refused with the reason, and Symbio uses its own; runtime problems show in a banner with a way out. Runtime installs work in a user folder with spaces, `sym` tells another program on its port apart from Symbio, and the Windows installer says plainly when it's offline.
 - **0.47.0** — Subscription allowances read live (OpenCode Go: 5-hour, weekly and monthly limits, the pace and whether a limit will be reached before it resets) and daily usage per provider or model. Budget rows say why a model isn't used.

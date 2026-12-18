@@ -2,7 +2,7 @@
 // between them (#97): flying across the room, said in a bubble, and listed beside the scene.
 import assert from "node:assert/strict";
 import { after, before, test } from "node:test";
-import { closeBrowser, MODEL, openPage, projectWithCore, startSymbio, until, type Symbio } from "./harness.js";
+import { closeBrowser, idle, MODEL, openPage, projectWithCore, startSymbio, until, type Symbio } from "./harness.js";
 
 let symbio: Symbio;
 before(async () => {
@@ -59,6 +59,8 @@ test("the Office shows the messages: listed beside the scene, said in a bubble; 
   await say(core.id, `@core tool spawn_agent ${JSON.stringify({ name: "scout", purpose: "Looks around", task: "@scout say ready", workspace: "shared", model: MODEL })}`);
   await until("the helper", async () => (await agents()).some((a) => a.name === "scout" && a.status === "idle"));
   const scout = (await agents()).find((a) => a.name === "scout");
+  // core may still be reading the helper's report: the team quiet first, so core is idle when the tab opens.
+  await idle(symbio, project.id);
 
   const { page } = await openPage(symbio);
   await page.goto(`${symbio.base}/#/p/${project.id}`);

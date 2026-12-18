@@ -5,6 +5,8 @@ versions follow [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+## [0.50.0]
+
 - **Office** ([#102](https://github.com/linkzy/symbio/pull/102), by [@wesleyhjpr](https://github.com/wesleyhjpr); and
   [#97](https://github.com/linkzy/symbio/issues/97)). A new tab with the team at work in a small 3D office, live. Each
   agent is a character: helpers work at their own desk, in pods of four (and stay there between turns), rest in one of
