@@ -1654,10 +1654,28 @@ function OfficeScene({ agents, log, palette: p, focusId, selectedId, leadLabel, 
  */
 function CameraRig({ layout }: { layout: Layout }) {
   const camera = useThree((s) => s.camera) as import("three").PerspectiveCamera;
-  const controls = useThree((s) => s.controls) as unknown as { target: { set: (x: number, y: number, z: number) => void }; update: () => void; maxDistance: number } | null;
+  const controls = useThree((s) => s.controls) as unknown as {
+    target: { set: (x: number, y: number, z: number) => void };
+    update: () => void;
+    maxDistance: number;
+    addEventListener: (type: "start", fn: () => void) => void;
+    removeEventListener: (type: "start", fn: () => void) => void;
+  } | null;
   const aspect = useThree((s) => s.size.width / Math.max(1, s.size.height));
   const invalidate = useThree((s) => s.invalidate);
+  // Once the human zooms or turns, a change in the view's shape (a banner coming and going) leaves the camera alone.
+  const moved = useRef(false);
+  const fittedLayout = useRef<Layout | null>(null);
   useEffect(() => {
+    if (!controls) return;
+    const onStart = () => (moved.current = true);
+    controls.addEventListener("start", onStart);
+    return () => controls.removeEventListener("start", onStart);
+  }, [controls]);
+  useEffect(() => {
+    if (fittedLayout.current === layout && moved.current) return;
+    if (fittedLayout.current !== layout) moved.current = false;
+    fittedLayout.current = layout;
     const { minX, maxX, minZ, maxZ } = layout.floor;
     const target = { x: (minX + maxX) / 2, y: 0.8, z: (minZ + maxZ) / 2 };
     // How far the room reaches across and up the view, seen from the camera's side.
@@ -1691,7 +1709,7 @@ function CameraRig({ layout }: { layout: Layout }) {
       controls.update();
     }
     invalidate();
-    // Only when the room or the view's shape changes: a zoom or turn by the human stays otherwise.
+    // When the room grows, or the view's shape changes before the human has moved the camera.
   }, [layout, aspect, camera, controls, invalidate]);
   return null;
 }
@@ -1711,7 +1729,7 @@ function Scene(props: SceneProps) {
       <hemisphereLight args={[props.palette.surface2, props.palette.sunken, 0.7]} />
       <OfficeScene {...props} />
       {/* Scroll to zoom, drag to turn, right-drag to move around a large office. */}
-      <OrbitControls makeDefault enablePan screenSpacePanning={false} enableDamping={false} minDistance={5} maxDistance={60} minPolarAngle={0.4} maxPolarAngle={1.32} />
+      <OrbitControls makeDefault enablePan zoomToCursor screenSpacePanning={false} enableDamping={false} minDistance={5} maxDistance={60} minPolarAngle={0.4} maxPolarAngle={1.32} />
     </Canvas>
   );
 }
