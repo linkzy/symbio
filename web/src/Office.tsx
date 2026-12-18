@@ -12,12 +12,29 @@ import { DoubleSide, type Group, type Mesh, type MeshStandardMaterial } from "th
 import { Armchair } from "lucide-react";
 import type { Agent, LoggedMessage, Plan, Project, Task } from "./api";
 import { useI18n } from "./i18n";
+import {
+  CHAR_R,
+  computeLayout,
+  DESK,
+  findPath,
+  NavGrid,
+  podsFor,
+  VIEW,
+  VIEW_YAW,
+  WALL_H,
+  WALL_T,
+  yawTowards,
+  type Activity,
+  type Furniture,
+  type Layout,
+  type Opening,
+  type SpotDef,
+  type Vec2,
+} from "./office/layout";
 import { Messages } from "./Messages";
 import { agentColor, Avatar, EmptyState, statusText } from "./ui";
 
 type Tone = "busy" | "waiting" | "error" | "idle" | "stopped";
-type Vec2 = { x: number; z: number };
-type Rect = { minX: number; maxX: number; minZ: number; maxZ: number };
 
 type Palette = {
   green: string;
@@ -114,269 +131,6 @@ function turnTowards(from: number, to: number, step: number): number {
   return from + clamp(angleDelta(from, to), -step, step);
 }
 
-function yawTowards(from: Vec2, to: Vec2): number {
-  return Math.atan2(to.x - from.x, to.z - from.z);
-}
-
-/* ------------------------------------------------------------------ */
-/* Room and layout                                                    */
-/* ------------------------------------------------------------------ */
-
-const FLOOR = { minX: -8, maxX: 8, minZ: -6, maxZ: 6 };
-const WALL_H = 2.7;
-const WALL_T = 0.18;
-const DESK = { w: 1.5, d: 0.72, h: 0.74, seatGap: 0.52, seatY: 0.45 };
-const CHAR_R = 0.26;
-
-const BACK_WINDOW = { from: -4.5, to: -0.5, bottom: 0.95, top: 2.25 };
-const LEFT_WINDOW = { from: 0.2, to: 3.2, bottom: 0.95, top: 2.25 };
-const DOOR = { from: -2.4, to: -1.2, height: 2.2 };
-
-/** Where the camera looks from: "facing the viewer" turns a character towards the human. */
-const VIEWER: Vec2 = { x: 12, z: 14 };
-const DOOR_Z = (DOOR.from + DOOR.to) / 2;
-/** Beyond the door, out of the room: where a stopped agent goes, and where a new one comes from. */
-const OUTSIDE: Vec2 = { x: FLOOR.minX - 0.9, z: DOOR_Z };
-const DOORSTEP: Vec2 = { x: FLOOR.minX + 0.9, z: DOOR_Z };
-
-function rotate(v: Vec2, yaw: number): Vec2 {
-  return { x: v.x * Math.cos(yaw) + v.z * Math.sin(yaw), z: -v.x * Math.sin(yaw) + v.z * Math.cos(yaw) };
-}
-
-function seatOf(desk: Vec2, yaw = 0): Vec2 {
-  const o = rotate({ x: 0, z: DESK.d / 2 + DESK.seatGap }, yaw);
-  return { x: desk.x + o.x, z: desk.z + o.z };
-}
-
-/** core's desk, between the lounge and the helpers' desks, turned so that core faces the viewer. */
-const LEAD_DESK: Vec2 = { x: -1.4, z: -0.9 };
-const LEAD_YAW = yawTowards(LEAD_DESK, VIEWER) - Math.PI;
-const LEAD_SEAT = seatOf(LEAD_DESK, LEAD_YAW);
-/** Where core stands when it isn't working: beside its desk, looking at the viewer. */
-const LEAD_STAND = (() => {
-  const o = rotate({ x: -1.3, z: 0.1 }, LEAD_YAW);
-  return { x: LEAD_DESK.x + o.x, z: LEAD_DESK.z + o.z };
-})();
-
-/** A turned desk's footprint, for the walkers. */
-function deskRect(d: Vec2, yaw = 0): Rect {
-  const hx = Math.abs((DESK.w / 2) * Math.cos(yaw)) + Math.abs((DESK.d / 2) * Math.sin(yaw));
-  const hz = Math.abs((DESK.w / 2) * Math.sin(yaw)) + Math.abs((DESK.d / 2) * Math.cos(yaw));
-  return { minX: d.x - hx, maxX: d.x + hx, minZ: d.z - hz, maxZ: d.z + hz };
-}
-
-/**
- * The helpers' desks, on the right of the room (the lounge keeps the left). A small team gets two
- * rows of three; a larger one, five rows of four. The layout only depends on the size, so a desk
- * stays where it is while helpers come and go.
- */
-const DESK_LAYOUTS = [
-  { cols: 3, dx: 2.3, rows: [-1.15, 1.55], cx: 3.7 },
-  { cols: 4, dx: 1.85, rows: [-4.0, -1.9, 0.2, 2.3, 4.4], cx: 4.1 },
-];
-function deskSlots(large: boolean): Vec2[] {
-  const l = DESK_LAYOUTS[large ? 1 : 0];
-  return l.rows.flatMap((z) => Array.from({ length: l.cols }, (_, c) => ({ x: l.cx + (c - (l.cols - 1) / 2) * l.dx, z })));
-}
-const SMALL_TEAM = DESK_LAYOUTS[0].cols * DESK_LAYOUTS[0].rows.length;
-
-/** Everything a walking character must go around (walls are handled by the grid bounds). */
-function roomObstacles(desks: Vec2[]): Rect[] {
-  const rects: Rect[] = desks.map((d) => deskRect(d));
-  rects.push(deskRect(LEAD_DESK, LEAD_YAW));
-  rects.push(
-    { minX: -7.35, maxX: -6.45, minZ: 0.7, maxZ: 3.3 }, // sofa
-    { minX: -5.45, maxX: -4.35, minZ: 1.65, maxZ: 2.35 }, // coffee table
-    { minX: -5.8, maxX: -4.8, minZ: 4.2, maxZ: 5.0 }, // armchair
-    { minX: -2.5, maxX: -0.5, minZ: -5.85, maxZ: -5.3 }, // bookshelf
-    { minX: 5.55, maxX: 6.05, minZ: -5.75, maxZ: -5.25 }, // water cooler
-    { minX: -7.5, maxX: -7.1, minZ: 0.0, maxZ: 0.4 }, // floor lamp
-    { minX: -7.55, maxX: -7.05, minZ: 4.85, maxZ: 5.35 }, // plant
-    { minX: -3.6, maxX: -3.2, minZ: -5.6, maxZ: -5.2 }, // plant by the bookshelf
-  );
-  return rects;
-}
-
-/* ------------------------------------------------------------------ */
-/* Navigation: occupancy grid + A* (concept from agent-office-3d)     */
-/* ------------------------------------------------------------------ */
-
-class NavGrid {
-  readonly cell = 0.35;
-  readonly cols = Math.round((FLOOR.maxX - FLOOR.minX) / this.cell);
-  readonly rows = Math.round((FLOOR.maxZ - FLOOR.minZ) / this.cell);
-  readonly blocked: Uint8Array;
-
-  constructor(obstacles: Rect[]) {
-    this.blocked = new Uint8Array(this.cols * this.rows);
-    const r = CHAR_R + 0.02;
-    for (let row = 0; row < this.rows; row++) {
-      const z = FLOOR.minZ + (row + 0.5) * this.cell;
-      for (let col = 0; col < this.cols; col++) {
-        const x = FLOOR.minX + (col + 0.5) * this.cell;
-        let b = x < FLOOR.minX + 0.35 + r || x > FLOOR.maxX - 0.35 || z < FLOOR.minZ + 0.35 + r || z > FLOOR.maxZ - 0.35;
-        if (!b) {
-          for (const o of obstacles) {
-            if (x > o.minX - r && x < o.maxX + r && z > o.minZ - r && z < o.maxZ + r) {
-              b = true;
-              break;
-            }
-          }
-        }
-        this.blocked[row * this.cols + col] = b ? 1 : 0;
-      }
-    }
-  }
-
-  colOf(x: number) {
-    return Math.floor((x - FLOOR.minX) / this.cell);
-  }
-  rowOf(z: number) {
-    return Math.floor((z - FLOOR.minZ) / this.cell);
-  }
-  centerX(c: number) {
-    return FLOOR.minX + (c + 0.5) * this.cell;
-  }
-  centerZ(r: number) {
-    return FLOOR.minZ + (r + 0.5) * this.cell;
-  }
-  free(c: number, r: number) {
-    return c >= 0 && r >= 0 && c < this.cols && r < this.rows && this.blocked[r * this.cols + c] === 0;
-  }
-  walkable(x: number, z: number) {
-    return this.free(this.colOf(x), this.rowOf(z));
-  }
-
-  /** Samples along the segment; enough for the coarse grid. */
-  lineOfSight(ax: number, az: number, bx: number, bz: number): boolean {
-    const dist = Math.hypot(bx - ax, bz - az);
-    const steps = Math.max(1, Math.ceil(dist / (this.cell * 0.5)));
-    for (let i = 0; i <= steps; i++) {
-      const t = i / steps;
-      if (!this.walkable(ax + (bx - ax) * t, az + (bz - az) * t)) return false;
-    }
-    return true;
-  }
-
-  nearestFree(x: number, z: number, maxRing = 10): Vec2 | null {
-    const c0 = this.colOf(x);
-    const r0 = this.rowOf(z);
-    if (this.free(c0, r0)) return { x: this.centerX(c0), z: this.centerZ(r0) };
-    for (let ring = 1; ring <= maxRing; ring++) {
-      let best: Vec2 | null = null;
-      let bestD = Infinity;
-      for (let dr = -ring; dr <= ring; dr++) {
-        for (let dc = -ring; dc <= ring; dc++) {
-          if (Math.max(Math.abs(dr), Math.abs(dc)) !== ring) continue;
-          const c = c0 + dc;
-          const r = r0 + dr;
-          if (!this.free(c, r)) continue;
-          const d = (this.centerX(c) - x) ** 2 + (this.centerZ(r) - z) ** 2;
-          if (d < bestD) {
-            bestD = d;
-            best = { x: this.centerX(c), z: this.centerZ(r) };
-          }
-        }
-      }
-      if (best) return best;
-    }
-    return null;
-  }
-}
-
-const DIRS = [
-  [1, 0, 1],
-  [-1, 0, 1],
-  [0, 1, 1],
-  [0, -1, 1],
-  [1, 1, Math.SQRT2],
-  [1, -1, Math.SQRT2],
-  [-1, 1, Math.SQRT2],
-  [-1, -1, Math.SQRT2],
-] as const;
-
-function octile(dc: number, dr: number) {
-  const ax = Math.abs(dc);
-  const az = Math.abs(dr);
-  return Math.max(ax, az) + (Math.SQRT2 - 1) * Math.min(ax, az);
-}
-
-/** A* over free cells (8-way, no corner cutting). Runs only when a goal changes. */
-function astar(nav: NavGrid, sc: number, sr: number, gc: number, gr: number): number[] | null {
-  const cols = nav.cols;
-  const n = cols * nav.rows;
-  const start = sr * cols + sc;
-  const goal = gr * cols + gc;
-  if (start === goal) return [start];
-  const g = new Float32Array(n).fill(Infinity);
-  const came = new Int32Array(n).fill(-1);
-  const closed = new Uint8Array(n);
-  const open: number[] = [start];
-  g[start] = 0;
-  while (open.length > 0) {
-    let bestAt = 0;
-    let bestF = Infinity;
-    for (let i = 0; i < open.length; i++) {
-      const idx = open[i];
-      const f = g[idx] + octile(gc - (idx % cols), gr - Math.floor(idx / cols));
-      if (f < bestF) {
-        bestF = f;
-        bestAt = i;
-      }
-    }
-    const cur = open.splice(bestAt, 1)[0];
-    if (cur === goal) break;
-    if (closed[cur]) continue;
-    closed[cur] = 1;
-    const cc = cur % cols;
-    const cr = (cur - cc) / cols;
-    for (const [dc, dr, cost] of DIRS) {
-      const nc = cc + dc;
-      const nr = cr + dr;
-      if (!nav.free(nc, nr)) continue;
-      if (dc !== 0 && dr !== 0 && (!nav.free(cc + dc, cr) || !nav.free(cc, cr + dr))) continue;
-      const ni = nr * cols + nc;
-      if (closed[ni]) continue;
-      const ng = g[cur] + cost;
-      if (ng < g[ni]) {
-        g[ni] = ng;
-        came[ni] = cur;
-        open.push(ni);
-      }
-    }
-  }
-  if (came[goal] === -1) return null;
-  const out: number[] = [];
-  for (let i = goal; i !== -1; i = came[i]) out.push(i);
-  return out.reverse();
-}
-
-/** Walkable path between two points, smoothed to a few waypoints (excluding the start). */
-function findPath(nav: NavGrid, from: Vec2, to: Vec2): Vec2[] | null {
-  const s = nav.walkable(from.x, from.z) ? from : nav.nearestFree(from.x, from.z);
-  const t = nav.walkable(to.x, to.z) ? to : nav.nearestFree(to.x, to.z);
-  if (!s || !t) return null;
-  const cells = astar(nav, nav.colOf(s.x), nav.rowOf(s.z), nav.colOf(t.x), nav.rowOf(t.z));
-  if (!cells) return null;
-  const pts: Vec2[] = cells.map((i) => ({ x: nav.centerX(i % nav.cols), z: nav.centerZ(Math.floor(i / nav.cols)) }));
-  pts[0] = { x: s.x, z: s.z };
-  pts.push({ x: t.x, z: t.z });
-  const out: Vec2[] = [pts[0]];
-  let anchor = 0;
-  while (anchor < pts.length - 1) {
-    let next = anchor + 1;
-    for (let j = pts.length - 1; j > anchor + 1; j--) {
-      if (nav.lineOfSight(pts[anchor].x, pts[anchor].z, pts[j].x, pts[j].z)) {
-        next = j;
-        break;
-      }
-    }
-    out.push(pts[next]);
-    anchor = next;
-  }
-  return out.slice(1);
-}
-
 /* ------------------------------------------------------------------ */
 /* Character look (deterministic per agent name)                      */
 /* ------------------------------------------------------------------ */
@@ -408,13 +162,6 @@ function lookFor(key: string): Look {
 /* The room                                                           */
 /* ------------------------------------------------------------------ */
 
-interface Opening {
-  from: number;
-  to: number;
-  bottom: number;
-  top: number;
-}
-
 /** Split a wall run into solid rectangles around its openings (windows, door). */
 function wallPieces(from: number, to: number, openings: Opening[], height: number) {
   const out: { u0: number; u1: number; y0: number; y1: number }[] = [];
@@ -429,7 +176,9 @@ function wallPieces(from: number, to: number, openings: Opening[], height: numbe
   return out;
 }
 
-function Window({ o, side, p }: { o: Opening; side: "back" | "left"; p: Palette }) {
+/** A window in the back wall (along x, at the floor's back edge) or the left wall (along z). */
+function Window({ o, side, layout, p }: { o: Opening; side: "back" | "left"; layout: Layout; p: Palette }) {
+  const { minX, minZ } = layout.floor;
   const w = o.to - o.from;
   const h = o.top - o.bottom;
   const mid = (o.from + o.to) / 2;
@@ -437,26 +186,25 @@ function Window({ o, side, p }: { o: Opening; side: "back" | "left"; p: Palette 
   const f = 0.06;
   const frame = (u: number, y: number, du: number, dy: number) =>
     side === "back" ? (
-      <mesh key={`${u}:${y}`} position={[u, y, FLOOR.minZ - WALL_T / 2]}>
+      <mesh key={`${u}:${y}`} position={[u, y, minZ - WALL_T / 2]}>
         <boxGeometry args={[du, dy, WALL_T + 0.04]} />
         <meshStandardMaterial color={p.border} roughness={0.6} />
       </mesh>
     ) : (
-      <mesh key={`${u}:${y}`} position={[FLOOR.minX - WALL_T / 2, y, u]}>
+      <mesh key={`${u}:${y}`} position={[minX - WALL_T / 2, y, u]}>
         <boxGeometry args={[WALL_T + 0.04, dy, du]} />
         <meshStandardMaterial color={p.border} roughness={0.6} />
       </mesh>
     );
   return (
     <group>
-      {/* glass */}
       {side === "back" ? (
-        <mesh position={[mid, ym, FLOOR.minZ - 0.03]}>
+        <mesh position={[mid, ym, minZ - 0.03]}>
           <planeGeometry args={[w, h]} />
           <meshStandardMaterial color={p.accent} transparent opacity={0.14} roughness={0.1} side={DoubleSide} />
         </mesh>
       ) : (
-        <mesh position={[FLOOR.minX - 0.03, ym, mid]} rotation={[0, Math.PI / 2, 0]}>
+        <mesh position={[minX - 0.03, ym, mid]} rotation={[0, Math.PI / 2, 0]}>
           <planeGeometry args={[w, h]} />
           <meshStandardMaterial color={p.accent} transparent opacity={0.14} roughness={0.1} side={DoubleSide} />
         </mesh>
@@ -471,9 +219,9 @@ function Window({ o, side, p }: { o: Opening; side: "back" | "left"; p: Palette 
   );
 }
 
-function Plant({ x, z, scale = 1, p }: { x: number; z: number; scale?: number; p: Palette }) {
+function Plant({ at, scale = 1, p }: { at: Vec2; scale?: number; p: Palette }) {
   return (
-    <group position={[x, 0, z]} scale={scale}>
+    <group position={[at.x, 0, at.z]} scale={scale}>
       <mesh position={[0, 0.16, 0]}>
         <cylinderGeometry args={[0.14, 0.11, 0.3, 10]} />
         <meshStandardMaterial color="#8a5a3b" roughness={0.9} />
@@ -494,10 +242,11 @@ function Plant({ x, z, scale = 1, p }: { x: number; z: number; scale?: number; p
   );
 }
 
-function Bookshelf({ p }: { p: Palette }) {
-  const books = ["#c7714d", "#dba744", "#4e7f78", "#8fa98c", "#e8a99a", "#7fb8ff", "#b39dff", "#77dd77"];
+const BOOKS = ["#c7714d", "#dba744", "#4e7f78", "#8fa98c", "#e8a99a", "#7fb8ff", "#b39dff", "#77dd77"];
+
+function Bookshelf({ at, yaw, p }: { at: Vec2; yaw: number; p: Palette }) {
   return (
-    <group position={[-1.5, 0, -5.6]}>
+    <group position={[at.x, 0, at.z]} rotation={[0, yaw, 0]}>
       <mesh position={[0, 0.95, 0]}>
         <boxGeometry args={[2.0, 1.9, 0.42]} />
         <meshStandardMaterial color={p.surface2} roughness={0.85} />
@@ -515,7 +264,7 @@ function Bookshelf({ p }: { p: Palette }) {
         return (
           <mesh key={i} position={[-0.8 + col * 0.2, 0.36 + shelf * 0.54 + h / 2 + 0.02, 0.05]}>
             <boxGeometry args={[0.11, h, 0.2]} />
-            <meshStandardMaterial color={books[(i * 3) % books.length]} roughness={0.9} />
+            <meshStandardMaterial color={BOOKS[(i * 3) % BOOKS.length]} roughness={0.9} />
           </mesh>
         );
       })}
@@ -523,26 +272,29 @@ function Bookshelf({ p }: { p: Palette }) {
   );
 }
 
-function Sofa({ p }: { p: Palette }) {
+/** Against the left wall, seats towards the room. */
+function Sofa({ at, length, p }: { at: Vec2; length: number; p: Palette }) {
+  const seats = 3;
+  const cushion = (length - 0.4) / seats;
   return (
-    <group position={[-6.9, 0, 2.0]}>
+    <group position={[at.x, 0, at.z]}>
       <mesh position={[0, 0.26, 0]}>
-        <boxGeometry args={[0.95, 0.36, 2.4]} />
+        <boxGeometry args={[0.95, 0.36, length]} />
         <meshStandardMaterial color={p.border} roughness={0.95} />
       </mesh>
       <mesh position={[-0.37, 0.6, 0]}>
-        <boxGeometry args={[0.22, 0.66, 2.4]} />
+        <boxGeometry args={[0.22, 0.66, length]} />
         <meshStandardMaterial color={p.border} roughness={0.95} />
       </mesh>
-      {[-1.1, 1.1].map((z) => (
-        <mesh key={z} position={[0, 0.5, z]}>
+      {[-1, 1].map((s) => (
+        <mesh key={s} position={[0, 0.5, s * (length / 2 - 0.1)]}>
           <boxGeometry args={[0.95, 0.5, 0.2]} />
           <meshStandardMaterial color={p.surface2} roughness={0.95} />
         </mesh>
       ))}
-      {[-0.55, 0.55].map((z) => (
-        <mesh key={z} position={[0.02, 0.47, z]}>
-          <boxGeometry args={[0.82, 0.1, 1.02]} />
+      {Array.from({ length: seats }, (_, i) => (
+        <mesh key={i} position={[0.02, 0.47, -length / 2 + 0.2 + cushion * (i + 0.5)]}>
+          <boxGeometry args={[0.82, 0.1, cushion - 0.04]} />
           <meshStandardMaterial color={p.accent} roughness={0.95} />
         </mesh>
       ))}
@@ -550,179 +302,319 @@ function Sofa({ p }: { p: Palette }) {
   );
 }
 
-function Room({ desks, p }: { desks: Vec2[]; p: Palette }) {
-  const backOpenings: Opening[] = [{ ...BACK_WINDOW }];
-  const leftOpenings: Opening[] = [{ ...LEFT_WINDOW }, { from: DOOR.from, to: DOOR.to, bottom: 0, top: DOOR.height }];
-  const minX = Math.min(...desks.map((d) => d.x)) - DESK.w / 2 - 0.5;
-  const maxX = Math.max(...desks.map((d) => d.x)) + DESK.w / 2 + 0.5;
-  const minZ = Math.min(...desks.map((d) => d.z)) - DESK.d / 2 - 0.4;
-  const maxZ = Math.min(FLOOR.maxZ - 0.1, Math.max(...desks.map((d) => d.z)) + DESK.d / 2 + 1.3);
+function LoungeChair({ at, yaw, p }: { at: Vec2; yaw: number; p: Palette }) {
+  return (
+    <group position={[at.x, 0, at.z]} rotation={[0, yaw, 0]}>
+      <mesh position={[0, 0.24, 0]}>
+        <boxGeometry args={[0.85, 0.4, 0.8]} />
+        <meshStandardMaterial color={p.border} roughness={0.95} />
+      </mesh>
+      <mesh position={[0, 0.6, -0.33]}>
+        <boxGeometry args={[0.85, 0.6, 0.16]} />
+        <meshStandardMaterial color={p.surface2} roughness={0.95} />
+      </mesh>
+      {[-1, 1].map((s) => (
+        <mesh key={s} position={[s * 0.38, 0.52, 0]}>
+          <boxGeometry args={[0.1, 0.2, 0.8]} />
+          <meshStandardMaterial color={p.surface2} roughness={0.95} />
+        </mesh>
+      ))}
+      <mesh position={[0, 0.47, 0.04]}>
+        <boxGeometry args={[0.64, 0.08, 0.66]} />
+        <meshStandardMaterial color={p.amber} roughness={0.95} />
+      </mesh>
+    </group>
+  );
+}
+
+function CoffeeTable({ at, p }: { at: Vec2; p: Palette }) {
+  return (
+    <group position={[at.x, 0, at.z]}>
+      <mesh position={[0, 0.4, 0]}>
+        <boxGeometry args={[0.7, 0.06, 1.1]} />
+        <meshStandardMaterial color="#4a4036" roughness={0.7} />
+      </mesh>
+      {[-0.25, 0.25].flatMap((x) =>
+        [-0.45, 0.45].map((z) => (
+          <mesh key={`${x}:${z}`} position={[x, 0.2, z]}>
+            <boxGeometry args={[0.05, 0.4, 0.05]} />
+            <meshStandardMaterial color={p.border} />
+          </mesh>
+        )),
+      )}
+      <mesh position={[0.1, 0.48, 0.2]}>
+        <cylinderGeometry args={[0.05, 0.04, 0.1, 10]} />
+        <meshStandardMaterial color={p.text} roughness={0.4} />
+      </mesh>
+      <mesh position={[-0.12, 0.445, -0.25]} rotation={[0, 0.3, 0]}>
+        <boxGeometry args={[0.24, 0.03, 0.32]} />
+        <meshStandardMaterial color={BOOKS[2]} roughness={0.9} />
+      </mesh>
+    </group>
+  );
+}
+
+function Lamp({ at, p }: { at: Vec2; p: Palette }) {
+  return (
+    <group position={[at.x, 0, at.z]}>
+      <mesh position={[0, 0.02, 0]}>
+        <cylinderGeometry args={[0.16, 0.18, 0.04, 12]} />
+        <meshStandardMaterial color={p.border} />
+      </mesh>
+      <mesh position={[0, 0.8, 0]}>
+        <cylinderGeometry args={[0.015, 0.015, 1.6, 6]} />
+        <meshStandardMaterial color={p.border} />
+      </mesh>
+      <mesh position={[0, 1.66, 0]}>
+        <coneGeometry args={[0.18, 0.24, 12, 1, true]} />
+        <meshStandardMaterial color={p.amber} emissive={p.amber} emissiveIntensity={0.45} side={DoubleSide} />
+      </mesh>
+    </group>
+  );
+}
+
+/** A pinball machine against the back wall, its player side towards the room. */
+function Pinball({ at, p }: { at: Vec2; p: Palette }) {
+  return (
+    <group position={[at.x, 0, at.z]}>
+      {[-0.28, 0.28].flatMap((x) =>
+        [-0.5, 0.5].map((z) => (
+          <mesh key={`${x}:${z}`} position={[x, 0.35, z]}>
+            <boxGeometry args={[0.05, 0.7, 0.05]} />
+            <meshStandardMaterial color={p.border} />
+          </mesh>
+        )),
+      )}
+      <mesh position={[0, 0.82, 0]} rotation={[-0.12, 0, 0]}>
+        <boxGeometry args={[0.66, 0.24, 1.2]} />
+        <meshStandardMaterial color={p.red} roughness={0.5} />
+      </mesh>
+      <mesh position={[0, 0.95, 0.02]} rotation={[-Math.PI / 2 - 0.12, 0, 0]}>
+        <planeGeometry args={[0.56, 1.08]} />
+        <meshStandardMaterial color={p.accent} emissive={p.accent} emissiveIntensity={0.5} />
+      </mesh>
+      {[[-0.12, -0.2], [0.12, -0.05], [0, 0.18]].map(([x, z]) => (
+        <mesh key={`${x}:${z}`} position={[x, 0.99 - z * 0.12, z]}>
+          <cylinderGeometry args={[0.05, 0.05, 0.05, 10]} />
+          <meshStandardMaterial color={p.amber} emissive={p.amber} emissiveIntensity={0.6} />
+        </mesh>
+      ))}
+      <mesh position={[0, 1.3, -0.58]}>
+        <boxGeometry args={[0.66, 0.7, 0.1]} />
+        <meshStandardMaterial color={p.surface2} roughness={0.5} />
+      </mesh>
+      <mesh position={[0, 1.32, -0.52]}>
+        <planeGeometry args={[0.56, 0.5]} />
+        <meshBasicMaterial color={p.amber} />
+      </mesh>
+    </group>
+  );
+}
+
+/** A television on a low cabinet against the back wall, with a game console. */
+function Tv({ at, p }: { at: Vec2; p: Palette }) {
+  return (
+    <group position={[at.x, 0, at.z]}>
+      <mesh position={[0, 0.25, 0]}>
+        <boxGeometry args={[1.8, 0.5, 0.45]} />
+        <meshStandardMaterial color="#4a4036" roughness={0.7} />
+      </mesh>
+      <mesh position={[0.45, 0.54, 0.05]}>
+        <boxGeometry args={[0.36, 0.08, 0.26]} />
+        <meshStandardMaterial color={p.text} roughness={0.4} />
+      </mesh>
+      <mesh position={[0, 1.15, -0.12]}>
+        <boxGeometry args={[1.5, 0.86, 0.06]} />
+        <meshStandardMaterial color="#111214" roughness={0.3} />
+      </mesh>
+      <mesh position={[0, 1.15, -0.085]}>
+        <planeGeometry args={[1.4, 0.76]} />
+        <meshBasicMaterial color={p.green} transparent opacity={0.85} />
+      </mesh>
+      <mesh position={[-0.2, 1.2, -0.08]}>
+        <planeGeometry args={[0.3, 0.3]} />
+        <meshBasicMaterial color={p.amber} />
+      </mesh>
+    </group>
+  );
+}
+
+const BEANBAG_COLORS = ["#c7714d", "#4e7f78", "#dba744"];
+
+function BeanBag({ at, yaw, color }: { at: Vec2; yaw: number; color: number }) {
+  return (
+    <group position={[at.x, 0, at.z]} rotation={[0, yaw, 0]}>
+      <mesh position={[0, 0.17, 0]} scale={[1, 0.42, 1]}>
+        <sphereGeometry args={[0.42, 16, 10]} />
+        <meshStandardMaterial color={BEANBAG_COLORS[color % BEANBAG_COLORS.length]} roughness={0.95} />
+      </mesh>
+      <mesh position={[0, 0.34, -0.24]} scale={[1, 0.9, 0.55]}>
+        <sphereGeometry args={[0.32, 14, 10]} />
+        <meshStandardMaterial color={BEANBAG_COLORS[color % BEANBAG_COLORS.length]} roughness={0.95} />
+      </mesh>
+    </group>
+  );
+}
+
+function Cooler({ at, p }: { at: Vec2; p: Palette }) {
+  return (
+    <group position={[at.x, 0, at.z]}>
+      <mesh position={[0, 0.45, 0]}>
+        <boxGeometry args={[0.42, 0.9, 0.42]} />
+        <meshStandardMaterial color={p.surface2} roughness={0.7} />
+      </mesh>
+      <mesh position={[0, 1.15, 0]}>
+        <cylinderGeometry args={[0.16, 0.18, 0.5, 10]} />
+        <meshStandardMaterial color="#8fc7e8" transparent opacity={0.75} roughness={0.2} />
+      </mesh>
+      <mesh position={[0, 0.82, 0.2]}>
+        <boxGeometry args={[0.3, 0.05, 0.05]} />
+        <meshStandardMaterial color={p.border} />
+      </mesh>
+    </group>
+  );
+}
+
+function Whiteboard({ x, width, layout, p }: { x: number; width: number; layout: Layout; p: Palette }) {
+  const z = layout.floor.minZ;
+  return (
+    <group>
+      <mesh position={[x, 1.5, z + 0.06]}>
+        <boxGeometry args={[width, 1.0, 0.04]} />
+        <meshStandardMaterial color={p.text} roughness={0.6} />
+      </mesh>
+      {[0.3, -0.05, -0.3].map((dy, i) => (
+        <mesh key={dy} position={[x, 1.5 + dy, z + 0.09]}>
+          <boxGeometry args={[width * 0.62 - i * 0.2, 0.02, 0.01]} />
+          <meshStandardMaterial color={i === 0 ? p.accent : p.green} />
+        </mesh>
+      ))}
+    </group>
+  );
+}
+
+function Piece({ f, layout, p }: { f: Furniture; layout: Layout; p: Palette }) {
+  switch (f.kind) {
+    case "sofa":
+      return <Sofa at={f.at} length={f.length} p={p} />;
+    case "armchair":
+      return <LoungeChair at={f.at} yaw={f.yaw} p={p} />;
+    case "coffee-table":
+      return <CoffeeTable at={f.at} p={p} />;
+    case "bookshelf":
+      return <Bookshelf at={f.at} yaw={f.yaw} p={p} />;
+    case "lamp":
+      return <Lamp at={f.at} p={p} />;
+    case "plant":
+      return <Plant at={f.at} scale={f.scale} p={p} />;
+    case "pinball":
+      return <Pinball at={f.at} p={p} />;
+    case "tv":
+      return <Tv at={f.at} p={p} />;
+    case "beanbag":
+      return <BeanBag at={f.at} yaw={f.yaw} color={f.color} />;
+    case "cooler":
+      return <Cooler at={f.at} p={p} />;
+    case "whiteboard":
+      return <Whiteboard x={f.x} width={f.width} layout={layout} p={p} />;
+    case "rug":
+      return (
+        <mesh rotation={[-Math.PI / 2, 0, 0]} position={[f.at.x, 0.006, f.at.z]}>
+          <planeGeometry args={[f.w, f.d]} />
+          <meshStandardMaterial color={p[f.tone]} transparent opacity={f.opacity} roughness={1} />
+        </mesh>
+      );
+  }
+}
+
+function Room({ layout, p }: { layout: Layout; p: Palette }) {
+  const { minX, maxX, minZ, maxZ } = layout.floor;
+  const W = maxX - minX;
+  const D = maxZ - minZ;
+  const cx = (minX + maxX) / 2;
+  const cz = (minZ + maxZ) / 2;
+  const door = layout.door;
+  const leftOpenings: Opening[] = [...layout.leftWindows, { from: door.from, to: door.to, bottom: 0, top: door.height }];
+  const doorZ = (door.from + door.to) / 2;
   return (
     <group>
       {/* slab base */}
-      <mesh position={[0, -0.16, 0]}>
-        <boxGeometry args={[16.6, 0.32, 12.6]} />
+      <mesh position={[cx, -0.16, cz]}>
+        <boxGeometry args={[W + 0.6, 0.32, D + 0.6]} />
         <meshStandardMaterial color={p.sunken} roughness={1} />
       </mesh>
-      <mesh position={[0, -0.36, 0]}>
-        <boxGeometry args={[16.1, 0.12, 12.1]} />
+      <mesh position={[cx, -0.36, cz]}>
+        <boxGeometry args={[W + 0.1, 0.12, D + 0.1]} />
         <meshStandardMaterial color={p.border} roughness={1} />
       </mesh>
       {/* floor */}
-      <mesh rotation={[-Math.PI / 2, 0, 0]} position={[0, 0.002, 0]}>
-        <planeGeometry args={[FLOOR.maxX - FLOOR.minX, FLOOR.maxZ - FLOOR.minZ]} />
+      <mesh rotation={[-Math.PI / 2, 0, 0]} position={[cx, 0.002, cz]}>
+        <planeGeometry args={[W, D]} />
         <meshStandardMaterial color={p.surface} roughness={0.92} />
       </mesh>
-      {Array.from({ length: 11 }, (_, i) => (
-        <mesh key={i} position={[0, 0.004, -5 + i]}>
-          <boxGeometry args={[16, 0.002, 0.012]} />
+      {Array.from({ length: Math.floor(D) }, (_, i) => (
+        <mesh key={i} position={[cx, 0.004, minZ + 1 + i]}>
+          <boxGeometry args={[W, 0.002, 0.012]} />
           <meshStandardMaterial color={p.border} transparent opacity={0.5} />
         </mesh>
       ))}
-      {/* rug under the desks */}
-      <mesh rotation={[-Math.PI / 2, 0, 0]} position={[(minX + maxX) / 2, 0.006, (minZ + maxZ) / 2]}>
-        <planeGeometry args={[maxX - minX, maxZ - minZ]} />
-        <meshStandardMaterial color={p.accent} transparent opacity={0.08} roughness={1} />
-      </mesh>
-      {/* lounge rug */}
-      <mesh rotation={[-Math.PI / 2, 0, 0]} position={[-5.6, 0.007, 2.6]}>
-        <planeGeometry args={[4.8, 3.8]} />
-        <meshStandardMaterial color={p.accent} transparent opacity={0.14} roughness={1} />
-      </mesh>
-      {/* walls with openings */}
-      {wallPieces(FLOOR.minX, FLOOR.maxX, backOpenings, WALL_H).map((r, i) => (
-        <mesh key={`b${i}`} position={[(r.u0 + r.u1) / 2, (r.y0 + r.y1) / 2, FLOOR.minZ - WALL_T / 2]}>
+      {/* walls with openings: the back and the left; the front and right are cut away for the view */}
+      {wallPieces(minX, maxX, layout.backWindows, WALL_H).map((r, i) => (
+        <mesh key={`b${i}`} position={[(r.u0 + r.u1) / 2, (r.y0 + r.y1) / 2, minZ - WALL_T / 2]}>
           <boxGeometry args={[r.u1 - r.u0, r.y1 - r.y0, WALL_T]} />
           <meshStandardMaterial color={p.surface2} roughness={0.95} />
         </mesh>
       ))}
-      {wallPieces(FLOOR.minZ, FLOOR.maxZ, leftOpenings, WALL_H).map((r, i) => (
-        <mesh key={`l${i}`} position={[FLOOR.minX - WALL_T / 2, (r.y0 + r.y1) / 2, (r.u0 + r.u1) / 2]}>
+      {wallPieces(minZ, maxZ, leftOpenings, WALL_H).map((r, i) => (
+        <mesh key={`l${i}`} position={[minX - WALL_T / 2, (r.y0 + r.y1) / 2, (r.u0 + r.u1) / 2]}>
           <boxGeometry args={[WALL_T, r.y1 - r.y0, r.u1 - r.u0]} />
           <meshStandardMaterial color={p.surface2} roughness={0.95} />
         </mesh>
       ))}
-      {/* wall caps and exposed ends */}
-      <mesh position={[0, WALL_H + 0.025, FLOOR.minZ - WALL_T / 2]}>
-        <boxGeometry args={[16.04, 0.05, WALL_T + 0.04]} />
+      <mesh position={[cx, WALL_H + 0.025, minZ - WALL_T / 2]}>
+        <boxGeometry args={[W + 0.04, 0.05, WALL_T + 0.04]} />
         <meshStandardMaterial color={p.border} />
       </mesh>
-      <mesh position={[FLOOR.minX - WALL_T / 2, WALL_H + 0.025, 0]}>
-        <boxGeometry args={[WALL_T + 0.04, 0.05, 12.04]} />
+      <mesh position={[minX - WALL_T / 2, WALL_H + 0.025, cz]}>
+        <boxGeometry args={[WALL_T + 0.04, 0.05, D + 0.04]} />
         <meshStandardMaterial color={p.border} />
       </mesh>
-      {/* baseboards */}
-      <mesh position={[0, 0.045, FLOOR.minZ + 0.012]}>
-        <boxGeometry args={[16, 0.09, 0.025]} />
+      <mesh position={[cx, 0.045, minZ + 0.012]}>
+        <boxGeometry args={[W, 0.09, 0.025]} />
         <meshStandardMaterial color={p.border} />
       </mesh>
-      <mesh position={[FLOOR.minX + 0.012, 0.045, (DOOR.from + FLOOR.minZ) / 2]}>
-        <boxGeometry args={[0.025, 0.09, DOOR.from - FLOOR.minZ]} />
-        <meshStandardMaterial color={p.border} />
-      </mesh>
-      <mesh position={[FLOOR.minX + 0.012, 0.045, (DOOR.to + FLOOR.maxZ) / 2]}>
-        <boxGeometry args={[0.025, 0.09, FLOOR.maxZ - DOOR.to]} />
-        <meshStandardMaterial color={p.border} />
-      </mesh>
-      <Window o={BACK_WINDOW} side="back" p={p} />
-      <Window o={LEFT_WINDOW} side="left" p={p} />
-      {/* door: casing, dark vestibule and mat */}
-      <mesh position={[FLOOR.minX - 0.35, DOOR.height / 2, (DOOR.from + DOOR.to) / 2]}>
-        <boxGeometry args={[0.7, DOOR.height, DOOR.to - DOOR.from]} />
+      {layout.backWindows.map((o, i) => (
+        <Window key={`bw${i}`} o={o} side="back" layout={layout} p={p} />
+      ))}
+      {layout.leftWindows.map((o, i) => (
+        <Window key={`lw${i}`} o={o} side="left" layout={layout} p={p} />
+      ))}
+      {/* door: casing, dark vestibule, exit sign and mat */}
+      <mesh position={[minX - 0.35, door.height / 2, doorZ]}>
+        <boxGeometry args={[0.7, door.height, door.to - door.from]} />
         <meshStandardMaterial color="#0a0b0c" />
       </mesh>
-      {[DOOR.from - 0.04, DOOR.to + 0.04].map((z) => (
-        <mesh key={z} position={[FLOOR.minX + 0.02, DOOR.height / 2, z]}>
-          <boxGeometry args={[0.06, DOOR.height, 0.08]} />
+      {[door.from - 0.04, door.to + 0.04].map((z) => (
+        <mesh key={z} position={[minX + 0.02, door.height / 2, z]}>
+          <boxGeometry args={[0.06, door.height, 0.08]} />
           <meshStandardMaterial color={p.border} />
         </mesh>
       ))}
-      <mesh position={[FLOOR.minX + 0.02, DOOR.height + 0.04, (DOOR.from + DOOR.to) / 2]}>
-        <boxGeometry args={[0.06, 0.08, DOOR.to - DOOR.from + 0.16]} />
+      <mesh position={[minX + 0.02, door.height + 0.04, doorZ]}>
+        <boxGeometry args={[0.06, 0.08, door.to - door.from + 0.16]} />
         <meshStandardMaterial color={p.border} />
       </mesh>
-      <mesh position={[FLOOR.minX + 0.03, DOOR.height + 0.28, (DOOR.from + DOOR.to) / 2]}>
+      <mesh position={[minX + 0.03, door.height + 0.28, doorZ]}>
         <boxGeometry args={[0.02, 0.16, 0.4]} />
         <meshStandardMaterial color={p.green} emissive={p.green} emissiveIntensity={0.6} />
       </mesh>
-      <mesh rotation={[-Math.PI / 2, 0, 0]} position={[FLOOR.minX + 0.7, 0.01, (DOOR.from + DOOR.to) / 2]}>
+      <mesh rotation={[-Math.PI / 2, 0, 0]} position={[minX + 0.7, 0.01, doorZ]}>
         <planeGeometry args={[1.1, 1.6]} />
         <meshStandardMaterial color={p.border} roughness={1} />
       </mesh>
-
-      {/* back-wall furniture */}
-      <Bookshelf p={p} />
-      <mesh position={[2.3, 1.5, FLOOR.minZ + 0.06]}>
-        <boxGeometry args={[1.9, 1.0, 0.04]} />
-        <meshStandardMaterial color={p.text} roughness={0.6} />
-      </mesh>
-      {[0.3, -0.05, -0.3].map((dy, i) => (
-        <mesh key={dy} position={[2.3, 1.5 + dy, FLOOR.minZ + 0.09]}>
-          <boxGeometry args={[1.2 - i * 0.2, 0.02, 0.01]} />
-          <meshStandardMaterial color={i === 0 ? p.accent : p.green} />
-        </mesh>
+      {layout.furniture.map((f, i) => (
+        <Piece key={i} f={f} layout={layout} p={p} />
       ))}
-      <group position={[5.8, 0, -5.5]}>
-        <mesh position={[0, 0.45, 0]}>
-          <boxGeometry args={[0.42, 0.9, 0.42]} />
-          <meshStandardMaterial color={p.surface2} roughness={0.7} />
-        </mesh>
-        <mesh position={[0, 1.15, 0]}>
-          <cylinderGeometry args={[0.16, 0.18, 0.5, 10]} />
-          <meshStandardMaterial color="#8fc7e8" transparent opacity={0.75} roughness={0.2} />
-        </mesh>
-        <mesh position={[0, 0.82, 0]}>
-          <boxGeometry args={[0.3, 0.05, 0.05]} />
-          <meshStandardMaterial color={p.border} />
-        </mesh>
-      </group>
-      <Plant x={-3.4} z={-5.4} scale={0.9} p={p} />
-
-      {/* lounge */}
-      <Sofa p={p} />
-      <group position={[-4.9, 0, 2.0]}>
-        <mesh position={[0, 0.4, 0]}>
-          <boxGeometry args={[1.1, 0.06, 0.7]} />
-          <meshStandardMaterial color="#4a4036" roughness={0.7} />
-        </mesh>
-        {[-0.45, 0.45].flatMap((x) =>
-          [-0.25, 0.25].map((z) => (
-            <mesh key={`${x}:${z}`} position={[x, 0.2, z]}>
-              <boxGeometry args={[0.05, 0.4, 0.05]} />
-              <meshStandardMaterial color={p.border} />
-            </mesh>
-          )),
-        )}
-        <mesh position={[0.1, 0.44, 0.1]}>
-          <cylinderGeometry args={[0.05, 0.04, 0.08, 10]} />
-          <meshStandardMaterial color={p.text} roughness={0.4} />
-        </mesh>
-      </group>
-      <group position={[-5.3, 0, 4.5]}>
-        <mesh position={[0, 0.28, 0]}>
-          <boxGeometry args={[0.9, 0.4, 0.9]} />
-          <meshStandardMaterial color={p.border} roughness={0.95} />
-        </mesh>
-        <mesh position={[0, 0.52, -0.32]}>
-          <boxGeometry args={[0.9, 0.55, 0.2]} />
-          <meshStandardMaterial color={p.surface2} roughness={0.95} />
-        </mesh>
-      </group>
-      <group position={[-7.3, 0, 0.2]}>
-        <mesh position={[0, 0.02, 0]}>
-          <cylinderGeometry args={[0.16, 0.18, 0.04, 12]} />
-          <meshStandardMaterial color={p.border} />
-        </mesh>
-        <mesh position={[0, 0.8, 0]}>
-          <cylinderGeometry args={[0.015, 0.015, 1.6, 6]} />
-          <meshStandardMaterial color={p.border} />
-        </mesh>
-        <mesh position={[0, 1.66, 0]}>
-          <coneGeometry args={[0.18, 0.24, 12, 1, true]} />
-          <meshStandardMaterial color={p.amber} emissive={p.amber} emissiveIntensity={0.45} side={DoubleSide} />
-        </mesh>
-      </group>
-      <Plant x={-7.3} z={5.1} p={p} />
     </group>
   );
 }
@@ -812,7 +704,6 @@ const NECK_Y = 0.95;
 const HEAD_R = 0.24;
 const HEAD_LOCAL = 0.21;
 
-type Activity = "type" | "slump" | "tap" | "relax" | "look" | "read" | "mug" | "idle" | "wave" | "oversee";
 
 function Hair({ look }: { look: Look }) {
   const cap = (color: string, scale = 1) => (
@@ -1004,6 +895,21 @@ function Character({ agent, sim, bubble, onOpenMessage, tone, palette: p, focuse
       actHeadRY = Math.sin(t * 0.45) * 0.65;
       actHeadRX = Math.max(0, Math.sin(t * 1.3)) ** 8 * 0.3;
       actBodyRX = Math.sin(t * 0.45 + 1) * 0.03;
+    } else if (activity === "play") {
+      // At the pinball machine: both hands on the flippers, tapping, eyes on the ball.
+      actArmLX = -1.05 + Math.max(0, Math.sin(t * 11)) * 0.12;
+      actArmRX = -1.05 + Math.max(0, Math.sin(t * 9 + 1)) * 0.12;
+      actArmLZ = -0.15;
+      actArmRZ = 0.15;
+      actHeadRX = 0.35;
+      actBodyRX = 0.12;
+    } else if (activity === "game") {
+      // On a bean bag with a controller, leaning into the game.
+      actArmLX = actArmRX = -0.95 + Math.sin(t * 7) * 0.04;
+      actArmLZ = -0.3;
+      actArmRZ = 0.3;
+      actHeadRX = -0.1 + Math.sin(t * 0.7) * 0.05;
+      actBodyRX = Math.sin(t * 1.3) * 0.06;
     } else if (activity === "type") {
       actArmLX = actArmRX = -1.1 + Math.sin(t * 14) * 0.05;
       actArmLZ = -0.2;
@@ -1048,7 +954,7 @@ function Character({ agent, sim, bubble, onOpenMessage, tone, palette: p, focuse
     const legRX = -swing * 0.62 * a + actLegR * k - 1.35 * sit;
     const armLX = -swing * 0.5 * a + actArmLX * k;
     const armRX = swing * 0.5 * a + actArmRX * k;
-    const bodyY = Math.abs(Math.cos(s.walkPhase)) * 0.04 * a + sit * 0.05;
+    const bodyY = Math.abs(Math.cos(s.walkPhase)) * 0.04 * a + sit * (s.goal?.low ? -0.2 : 0.05);
     const bodyRX = 0.05 * a + actBodyRX * k + sit * 0.1;
     const headRX = actHeadRX * k;
     const headRY = actHeadRY * k;
@@ -1218,14 +1124,8 @@ function Character({ agent, sim, bubble, onOpenMessage, tone, palette: p, focuse
 /* Simulation: where each agent goes and how it walks there           */
 /* ------------------------------------------------------------------ */
 
-interface Spot {
+interface Spot extends SpotDef {
   id: string;
-  approach: Vec2;
-  seat?: Vec2;
-  yaw: number;
-  activity: Activity;
-  /** Out through the door (a stopped agent). */
-  leave?: boolean;
 }
 
 interface Sim {
@@ -1252,11 +1152,11 @@ const REST_AFTER_MS = 40_000;
 const TURN_RATE = 9;
 
 /** A new agent starts outside the door and walks in (agents already there when the tab opens are placed at once). */
-function createSim(agent: Agent): Sim {
+function createSim(agent: Agent, layout: Layout): Sim {
   return {
     id: agent.id,
-    x: OUTSIDE.x,
-    z: OUTSIDE.z,
+    x: layout.outside.x,
+    z: layout.outside.z,
     yaw: Math.PI / 2,
     walk: 0,
     walkPhase: 0,
@@ -1273,50 +1173,16 @@ function createSim(agent: Agent): Sim {
   };
 }
 
-const facing = (at: Vec2, to: Vec2) => yawTowards(at, to);
-
-/** Named spots in the lounge, then places to stand around it: enough for a large team resting at once. */
-const LOUNGE_SPOTS: Omit<Spot, "id">[] = [
-  { approach: { x: -5.9, z: 1.3 }, seat: { x: -6.75, z: 1.3 }, yaw: Math.PI / 2, activity: "relax" },
-  { approach: { x: -5.9, z: 2.6 }, seat: { x: -6.75, z: 2.6 }, yaw: Math.PI / 2, activity: "relax" },
-  { approach: { x: -4.4, z: -4.9 }, yaw: Math.PI, activity: "look" },
-  { approach: { x: -1.5, z: -4.6 }, yaw: Math.PI, activity: "read" },
-  { approach: { x: -4.7, z: 0.9 }, yaw: Math.PI * 0.8, activity: "idle" },
-  { approach: { x: -4.9, z: 3.0 }, yaw: Math.PI, activity: "mug" },
-  { approach: { x: 4.9, z: -4.8 }, yaw: Math.PI, activity: "mug" },
-  ...(
-    [
-      [-6.3, -4.2, -5.1, -3.8],
-      [-5.5, -4.3, -5.1, -3.8],
-      [-6.3, -3.3, -5.1, -3.8],
-      [-4.5, -3.2, -5.1, -3.8],
-      [-3.9, 0.6, -4.9, 2.0],
-      [-3.6, 1.5, -4.9, 2.0],
-      [-3.6, 2.4, -4.9, 2.0],
-      [-3.9, 3.2, -4.9, 2.0],
-      [-6.1, 0.1, -4.9, 2.0],
-      [-5.3, 0.1, -4.9, 2.0],
-      [-6.3, 4.3, -5.3, 4.0],
-      [-4.2, 4.6, -5.3, 4.0],
-      [-3.7, -4.1, -5.1, -3.8],
-      [-6.6, -0.5, -4.9, 2.0],
-    ] as const
-  ).map(([x, z, lx, lz], i) => ({ approach: { x, z }, yaw: facing({ x, z }, { x: lx, z: lz }), activity: (i % 3 === 1 ? "mug" : "idle") as Activity })),
-];
-
-/** In front of core's desk, facing the viewer: where helpers wait for the human. Nearest first. */
-const WAIT_SPOTS: Vec2[] = [0.9, 1.6, 2.3, 3.0].flatMap((z) => [-1.6, -0.9, -2.3, -0.2, -3.0].map((x) => ({ x, z })));
-
 /** Which slot each agent holds; kept while it holds one, so nobody swaps places when others come and go. */
 interface Held {
   desks: Map<string, number>;
-  lounge: Map<string, number>;
+  rest: Map<string, number>;
   wait: Map<string, number>;
 }
 
 function allocate(held: Map<string, number>, ids: string[], size: number) {
   const want = new Set(ids);
-  for (const id of [...held.keys()]) if (!want.has(id)) held.delete(id);
+  for (const [id, i] of [...held]) if (!want.has(id) || i >= size) held.delete(id);
   const used = new Set(held.values());
   let next = 0;
   for (const id of ids) {
@@ -1328,71 +1194,71 @@ function allocate(held: Map<string, number>, ids: string[], size: number) {
   }
 }
 
-const at = (spot: Omit<Spot, "id">): Spot => {
+const at = (spot: SpotDef): Spot => {
   const p = spot.seat ?? spot.approach;
   return { ...spot, id: `${spot.leave ? "out" : "in"}@${p.x.toFixed(2)},${p.z.toFixed(2)}` };
 };
 
 /** A spot that holds more than one: the n-th gets a place next to it. */
-function beside(spot: Omit<Spot, "id">, n: number): Omit<Spot, "id"> {
+function beside(spot: SpotDef, n: number): SpotDef {
   if (n === 0) return spot;
   const a = n * 2.4;
   const approach = { x: spot.approach.x + Math.cos(a) * 0.65, z: spot.approach.z + Math.sin(a) * 0.65 };
-  return { ...spot, seat: undefined, approach, activity: spot.activity === "relax" ? "idle" : spot.activity };
+  return { approach, yaw: spot.yaw, activity: spot.activity === "relax" || spot.activity === "game" ? "idle" : spot.activity };
 }
 
 /**
  * One destination per agent, from its live status: helpers work at their desk, wait for the human in
- * front of core's desk (waving), rest in the lounge, and leave through the door when stopped. core
- * works at its own desk and otherwise stands beside it, looking over the team.
+ * front of core's corner (waving), rest in the lounges, and leave through the door when stopped. core
+ * works at its desk in the corner and otherwise stands beside it, looking over the team.
  */
-function assignSpots(agents: Agent[], desks: Vec2[], held: Held, resting: (a: Agent) => boolean): { spots: Map<string, Spot>; owners: (Agent | undefined)[] } {
+function assignSpots(agents: Agent[], layout: Layout, held: Held, resting: (a: Agent) => boolean): { spots: Map<string, Spot>; owners: (Agent | undefined)[] } {
   const spots = new Map<string, Spot>();
   const helpers = agents.filter((a) => a.role !== "coordinator");
   const present = helpers.filter((a) => a.status !== "stopped");
-  allocate(held.desks, present.map((a) => a.id), desks.length);
+  allocate(held.desks, present.map((a) => a.id), layout.desks.length);
   const waiting = present.filter((a) => a.status === "waiting");
-  allocate(held.wait, waiting.map((a) => a.id), WAIT_SPOTS.length);
+  allocate(held.wait, waiting.map((a) => a.id), layout.waiting.length);
   const working = (a: Agent) => a.status === "busy" || a.status === "stuck" || a.status === "error" || !!a.problem;
   // At the desk: working, or between two turns (an agent is often idle for a moment only).
   const atDesk = (a: Agent) => (working(a) || !resting(a)) && held.desks.has(a.id);
-  // The lounge: those resting, and anyone working without a free desk.
+  // The lounges: those resting, and anyone working without a desk.
   const lounging = present.filter((a) => a.status !== "waiting" && !atDesk(a));
-  allocate(held.lounge, lounging.map((a) => a.id), LOUNGE_SPOTS.length);
+  allocate(held.rest, lounging.map((a) => a.id), layout.rest.length);
 
-  const owners: (Agent | undefined)[] = desks.map(() => undefined);
+  const owners: (Agent | undefined)[] = layout.desks.map(() => undefined);
   for (const a of present) {
     const i = held.desks.get(a.id);
     if (i !== undefined) owners[i] = a;
   }
+  const lead = layout.lead;
   let overflow = 0;
   for (const a of agents) {
     const slump = a.status === "error" || a.status === "stuck" || !!a.problem;
     if (a.status === "stopped") {
-      spots.set(a.id, at({ approach: OUTSIDE, yaw: -Math.PI / 2, activity: "idle", leave: true }));
+      spots.set(a.id, at({ approach: layout.outside, yaw: -Math.PI / 2, activity: "idle", leave: true }));
     } else if (a.role === "coordinator") {
-      if (a.status === "waiting") spots.set(a.id, at({ approach: LEAD_STAND, yaw: facing(LEAD_STAND, VIEWER), activity: "wave" }));
-      else if (working(a) || !resting(a)) spots.set(a.id, at({ approach: LEAD_SEAT, seat: LEAD_SEAT, yaw: LEAD_YAW + Math.PI, activity: slump ? "slump" : working(a) ? "type" : "relax" }));
-      else spots.set(a.id, at({ approach: LEAD_STAND, yaw: facing(LEAD_STAND, VIEWER), activity: "oversee" }));
+      if (a.status === "waiting") spots.set(a.id, at({ approach: lead.stand, yaw: VIEW_YAW, activity: "wave" }));
+      else if (working(a) || !resting(a)) spots.set(a.id, at({ approach: lead.seat, seat: lead.seat, yaw: lead.seatYaw, activity: slump ? "slump" : working(a) ? "type" : "relax" }));
+      else spots.set(a.id, at({ approach: lead.stand, yaw: VIEW_YAW, activity: "oversee" }));
     } else if (a.status === "waiting") {
       const i = held.wait.get(a.id);
-      const base = WAIT_SPOTS[i ?? WAIT_SPOTS.length - 1];
-      const spot = { approach: base, yaw: facing(base, VIEWER), activity: "wave" as Activity };
+      const spot: SpotDef = { approach: layout.waiting[i ?? layout.waiting.length - 1], yaw: VIEW_YAW, activity: "wave" };
       spots.set(a.id, at(i === undefined ? beside(spot, ++overflow) : spot));
     } else if (atDesk(a)) {
-      const seat = seatOf(desks[held.desks.get(a.id)!]);
-      spots.set(a.id, at({ approach: seat, seat, yaw: Math.PI, activity: slump ? "slump" : working(a) ? "type" : "relax" }));
+      const desk = layout.desks[held.desks.get(a.id)!];
+      spots.set(a.id, at({ approach: desk.seat, seat: desk.seat, yaw: desk.seatYaw, activity: slump ? "slump" : working(a) ? "type" : "relax" }));
     } else {
-      const i = held.lounge.get(a.id);
-      const base = LOUNGE_SPOTS[i ?? hashString(a.id) % LOUNGE_SPOTS.length];
-      const spot = working(a) ? { ...base, activity: (slump ? "slump" : "read") as Activity } : base;
+      const i = held.rest.get(a.id);
+      const base = layout.rest[i ?? hashString(a.id) % layout.rest.length];
+      const spot = working(a) ? { ...base, seat: undefined, low: false, activity: (slump ? "slump" : "read") as Activity } : base;
       spots.set(a.id, at(i === undefined ? beside(spot, ++overflow) : spot));
     }
   }
   return { spots, owners };
 }
 
-function place(sim: Sim, spot: Spot) {
+function place(sim: Sim, spot: Spot, layout: Layout) {
   const dest = spot.seat ?? spot.approach;
   sim.goal = spot;
   sim.activity = spot.activity;
@@ -1402,23 +1268,23 @@ function place(sim: Sim, spot: Spot) {
   sim.phase = "idle";
   sim.sit = spot.seat ? 1 : 0;
   sim.walk = 0;
-  sim.fade = fadeAt(sim.x);
+  sim.fade = fadeAt(sim.x, layout);
   sim.path = [];
 }
 
-function beginMove(sim: Sim, spot: Spot, nav: NavGrid) {
-  const outside = sim.x < FLOOR.minX + 0.2;
+function beginMove(sim: Sim, spot: Spot, nav: NavGrid, layout: Layout) {
+  const outside = sim.x < layout.floor.minX + 0.2;
   sim.goal = spot;
   sim.activity = spot.activity;
   sim.t = 0;
   if (outside && spot.leave) {
-    sim.path = [OUTSIDE];
+    sim.path = [layout.outside];
   } else {
-    const from = outside ? DOORSTEP : { x: sim.x, z: sim.z };
-    const to = spot.leave ? DOORSTEP : spot.approach;
+    const from = outside ? layout.doorstep : { x: sim.x, z: sim.z };
+    const to = spot.leave ? layout.doorstep : spot.approach;
     const path = findPath(nav, from, to) ?? [to];
     // Through the door: in from outside, and out to it when leaving.
-    sim.path = [...(outside ? [DOORSTEP] : []), ...path, ...(spot.leave ? [OUTSIDE] : [])];
+    sim.path = [...(outside ? [layout.doorstep] : []), ...path, ...(spot.leave ? [layout.outside] : [])];
   }
   sim.pathIdx = 0;
   sim.phase = "walk";
@@ -1426,9 +1292,9 @@ function beginMove(sim: Sim, spot: Spot, nav: NavGrid) {
 }
 
 /** Visible in the room, fading out through the door. */
-function fadeAt(x: number) {
-  const edge = FLOOR.minX + 0.3;
-  return x >= edge ? 1 : clamp((x - OUTSIDE.x) / (edge - OUTSIDE.x), 0, 1);
+function fadeAt(x: number, layout: Layout) {
+  const edge = layout.floor.minX + 0.3;
+  return x >= edge ? 1 : clamp((x - layout.outside.x) / (edge - layout.outside.x), 0, 1);
 }
 
 function arrive(sim: Sim) {
@@ -1440,7 +1306,7 @@ function arrive(sim: Sim) {
 }
 
 /** Steps one agent; returns true while anything is still moving. */
-function stepSim(sim: Sim, dt: number): boolean {
+function stepSim(sim: Sim, dt: number, layout: Layout): boolean {
   let active = false;
   sim.t += dt;
   if (sim.phase === "walk") {
@@ -1502,31 +1368,30 @@ function stepSim(sim: Sim, dt: number): boolean {
     sim.sit = approach(sim.sit, wantSit, dt * 4);
     active = true;
   }
-  sim.fade = fadeAt(sim.x);
+  sim.fade = fadeAt(sim.x, layout);
   return active;
 }
 
-/** A light push so walkers don't stand inside each other (seated agents are anchors). */
+/**
+ * A light push so two walkers don't walk inside each other. Only walkers: someone standing still
+ * (waiting, chatting) is walked past rather than pushed against, so nobody gets stuck behind them.
+ */
 function separate(list: Sim[]) {
   for (let i = 0; i < list.length; i++) {
     for (let j = i + 1; j < list.length; j++) {
       const a = list[i];
       const b = list[j];
-      if (a.phase !== "walk" && b.phase !== "walk") continue;
+      if (a.phase !== "walk" || b.phase !== "walk") continue;
       const dx = b.x - a.x;
       const dz = b.z - a.z;
       const d2 = dx * dx + dz * dz;
       if (d2 > 0.36 || d2 < 1e-6) continue;
       const d = Math.sqrt(d2);
-      const push = ((0.6 - d) / d) * 0.5;
-      if (a.phase === "walk") {
-        a.x -= dx * push;
-        a.z -= dz * push;
-      }
-      if (b.phase === "walk") {
-        b.x += dx * push;
-        b.z += dz * push;
-      }
+      const push = ((0.6 - d) / d) * 0.25;
+      a.x -= dx * push;
+      a.z -= dz * push;
+      b.x += dx * push;
+      b.z += dz * push;
     }
   }
 }
@@ -1535,8 +1400,6 @@ function separate(list: Sim[]) {
 /* Messages in the scene                                              */
 /* ------------------------------------------------------------------ */
 
-/** The human, for messages to and from them: up front, towards the viewer. */
-const HUMAN_AT = { x: 7.2, y: 3.2, z: 7.6 };
 /** Kinds that don't fly across the room: Symbio's notes, and the human's own chats with an agent. */
 const QUIET_KINDS = new Set(["system", "chat"]);
 
@@ -1626,12 +1489,13 @@ interface SceneProps {
 }
 
 function OfficeScene({ agents, log, palette: p, focusId, selectedId, leadLabel, onHover, onSelect, onOpenMessage }: SceneProps) {
-  // The larger layout once the team outgrows the small one; it stays, so desks don't move back and forth.
-  const large = useRef(false);
-  if (agents.filter((a) => a.role !== "coordinator" && a.status !== "stopped").length > SMALL_TEAM) large.current = true;
-  const desks = useMemo(() => deskSlots(large.current), [large.current]);
-  const nav = useMemo(() => new NavGrid(roomObstacles(desks)), [desks]);
-  const held = useRef<Held>({ desks: new Map(), lounge: new Map(), wait: new Map() });
+  // The room grows with the team (a pod of desks per four helpers in the room); it doesn't shrink
+  // while the tab is open, so desks don't move back and forth as helpers stop and start.
+  const pods = useRef(0);
+  pods.current = Math.max(pods.current, podsFor(agents.filter((a) => a.role !== "coordinator" && a.status !== "stopped").length));
+  const layout = useMemo(() => computeLayout(pods.current), [pods.current]);
+  const nav = useMemo(() => new NavGrid(layout.floor, layout.obstacles), [layout]);
+  const held = useRef<Held>({ desks: new Map(), rest: new Map(), wait: new Map() });
   // An agent that has just finished a turn stays at its desk a while: often the next one comes soon,
   // and walking to the lounge and back every time would make the room restless.
   const idleSince = useRef(new Map<string, number>());
@@ -1647,7 +1511,7 @@ function OfficeScene({ agents, log, palette: p, focusId, selectedId, leadLabel, 
   }, []);
   const resting = (a: Agent) => now - (idleSince.current.get(a.id) ?? now) >= REST_AFTER_MS;
   const restKey = agents.map((a) => (resting(a) ? "r" : "-")).join("");
-  const { spots, owners } = useMemo(() => assignSpots(agents, desks, held.current, resting), [agents, desks, restKey]);
+  const { spots, owners } = useMemo(() => assignSpots(agents, layout, held.current, resting), [agents, layout, restKey]);
   const simsRef = useRef(new Map<string, Sim>());
   const activeRef = useRef(false);
   const setFrameloop = useThree((s) => s.setFrameloop);
@@ -1659,7 +1523,7 @@ function OfficeScene({ agents, log, palette: p, focusId, selectedId, leadLabel, 
       agents.map((agent) => {
         let sim = simsRef.current.get(agent.id);
         if (!sim) {
-          sim = createSim(agent);
+          sim = createSim(agent, layout);
           simsRef.current.set(agent.id, sim);
         }
         return sim;
@@ -1676,9 +1540,9 @@ function OfficeScene({ agents, log, palette: p, focusId, selectedId, leadLabel, 
       const spot = spots.get(agent.id);
       if (!sim || !spot) continue;
       // The team as it is when the tab opens is placed at once; only later changes walk.
-      if (!placed.current) place(sim, spot);
+      if (!placed.current) place(sim, spot, layout);
       else if (sim.goal?.id !== spot.id) {
-        beginMove(sim, spot, nav);
+        beginMove(sim, spot, nav, layout);
         started = true;
       } else if (sim.activity !== spot.activity || sim.goal.yaw !== spot.yaw) {
         sim.goal = spot;
@@ -1690,7 +1554,7 @@ function OfficeScene({ agents, log, palette: p, focusId, selectedId, leadLabel, 
     placed.current = true;
     if (started) setFrameloop("always");
     invalidate();
-  }, [agents, spots, nav, setFrameloop, invalidate]);
+  }, [agents, spots, nav, layout, setFrameloop, invalidate]);
 
   // Messages as they happen: an envelope flies from sender to recipient, and the sender says it in a bubble.
   const seen = useRef<Set<string> | null>(null);
@@ -1725,7 +1589,7 @@ function OfficeScene({ agents, log, palette: p, focusId, selectedId, leadLabel, 
     return () => clearTimeout(timer);
   }, [bubbles]);
   const where = (id: string) => {
-    if (id === "human") return HUMAN_AT;
+    if (id === "human") return { x: layout.center.x + layout.size * 0.3, y: 3.2, z: layout.floor.maxZ + 1.5 };
     const sim = simsRef.current.get(id);
     return sim ? { x: sim.x, y: sim.sit > 0.5 ? 1.15 : 1.35, z: sim.z } : null;
   };
@@ -1753,7 +1617,7 @@ function OfficeScene({ agents, log, palette: p, focusId, selectedId, leadLabel, 
   useFrame((_, delta) => {
     const dt = Math.min(delta, 0.05);
     let active = flightsRef.current.length > 0;
-    for (const sim of simsRef.current.values()) if (stepSim(sim, dt)) active = true;
+    for (const sim of simsRef.current.values()) if (stepSim(sim, dt, layout)) active = true;
     separate([...simsRef.current.values()]);
     if (active !== activeRef.current) {
       activeRef.current = active;
@@ -1764,10 +1628,14 @@ function OfficeScene({ agents, log, palette: p, focusId, selectedId, leadLabel, 
   const leadTone = agents.find((a) => a.role === "coordinator");
   return (
     <>
-      <Room desks={desks} p={p} />
-      <Desk position={LEAD_DESK} yaw={LEAD_YAW} tone={leadTone ? toneOf(leadTone) : "stopped"} p={p} />
-      {desks.map((desk, i) => (
-        <Desk key={`${desk.x}:${desk.z}`} position={desk} tone={owners[i] ? toneOf(owners[i]!) : "stopped"} p={p} />
+      <CameraRig layout={layout} />
+      <directionalLight position={[layout.center.x + 6, 10, layout.center.z + 8]} intensity={1.5} />
+      <pointLight position={[2.7, 2.4, layout.floor.maxZ - 2.5]} intensity={8} distance={9} color={p.amber} />
+      <pointLight position={[layout.lead.at.x, 2.4, layout.lead.at.z + 1]} intensity={5} distance={6} color={p.amber} />
+      <Room layout={layout} p={p} />
+      <Desk position={layout.lead.at} yaw={layout.lead.yaw} tone={leadTone ? toneOf(leadTone) : "stopped"} p={p} />
+      {layout.desks.map((desk, i) => (
+        <Desk key={`${desk.at.x}:${desk.at.z}`} position={desk.at} yaw={desk.yaw} tone={owners[i] ? toneOf(owners[i]!) : "stopped"} p={p} />
       ))}
       {agents.map((agent, i) => (
         <Character
@@ -1792,12 +1660,60 @@ function OfficeScene({ agents, log, palette: p, focusId, selectedId, leadLabel, 
   );
 }
 
+/**
+ * Frames the room: the camera looks from the front right, from far enough to fit it. Moved only when
+ * the room grows, so a zoom or turn by the human stays otherwise.
+ */
+function CameraRig({ layout }: { layout: Layout }) {
+  const camera = useThree((s) => s.camera) as import("three").PerspectiveCamera;
+  const controls = useThree((s) => s.controls) as unknown as { target: { set: (x: number, y: number, z: number) => void }; update: () => void; maxDistance: number } | null;
+  const aspect = useThree((s) => s.size.width / Math.max(1, s.size.height));
+  const invalidate = useThree((s) => s.invalidate);
+  useEffect(() => {
+    const { minX, maxX, minZ, maxZ } = layout.floor;
+    const target = { x: (minX + maxX) / 2, y: 0.8, z: (minZ + maxZ) / 2 };
+    // How far the room reaches across and up the view, seen from the camera's side.
+    const len = Math.hypot(VIEW.x, VIEW.y, VIEW.z);
+    const f = { x: -VIEW.x / len, y: -VIEW.y / len, z: -VIEW.z / len };
+    const r = { x: -f.z, y: 0, z: f.x };
+    const rl = Math.hypot(r.x, r.z);
+    r.x /= rl;
+    r.z /= rl;
+    const u = { x: r.y * f.z - r.z * f.y, y: r.z * f.x - r.x * f.z, z: r.x * f.y - r.y * f.x };
+    let across = 0;
+    let up = 0;
+    for (const x of [minX, maxX]) {
+      for (const z of [minZ, maxZ]) {
+        for (const y of [0, 2.7]) {
+          const d = { x: x - target.x, y: y - target.y, z: z - target.z };
+          across = Math.max(across, Math.abs(d.x * r.x + d.z * r.z));
+          up = Math.max(up, Math.abs(d.x * u.x + d.y * u.y + d.z * u.z));
+        }
+      }
+    }
+    const vHalf = ((camera.fov ?? 35) * Math.PI) / 360;
+    const hHalf = Math.atan(Math.tan(vHalf) * aspect);
+    const dist = Math.max(across / Math.tan(hHalf), up / Math.tan(vHalf)) * 1.08;
+    camera.position.set(target.x - f.x * dist, target.y - f.y * dist, target.z - f.z * dist);
+    camera.far = dist * 4;
+    camera.updateProjectionMatrix();
+    if (controls) {
+      controls.target.set(target.x, target.y, target.z);
+      controls.maxDistance = dist * 1.8;
+      controls.update();
+    }
+    invalidate();
+    // Only when the room or the view's shape changes: a zoom or turn by the human stays otherwise.
+  }, [layout, aspect, camera, controls, invalidate]);
+  return null;
+}
+
 function Scene(props: SceneProps) {
   return (
     <Canvas
       frameloop="demand"
       dpr={[1, 1.5]}
-      camera={{ position: [VIEWER.x, 10.5, VIEWER.z], fov: 35, near: 0.1, far: 200 }}
+      camera={{ position: [VIEW.x, VIEW.y, VIEW.z], fov: 35, near: 0.1, far: 200 }}
       gl={{ antialias: true, alpha: true }}
       onPointerMissed={() => props.onHover(null)}
     >
@@ -1805,18 +1721,9 @@ function Scene(props: SceneProps) {
       <Html center style={{ display: "none" }}><span /></Html>
       <ambientLight intensity={1.1} />
       <hemisphereLight args={[props.palette.surface2, props.palette.sunken, 0.7]} />
-      <directionalLight position={[6, 10, 8]} intensity={1.5} />
-      <pointLight position={[-5, 2.4, 2]} intensity={8} distance={9} color={props.palette.amber} />
       <OfficeScene {...props} />
-      <OrbitControls
-        enablePan={false}
-        enableDamping={false}
-        minDistance={8}
-        maxDistance={34}
-        minPolarAngle={0.4}
-        maxPolarAngle={1.32}
-        target={[0, 0.6, 0.6]}
-      />
+      {/* Scroll to zoom, drag to turn, right-drag to move around a large office. */}
+      <OrbitControls makeDefault enablePan screenSpacePanning={false} enableDamping={false} minDistance={5} maxDistance={60} minPolarAngle={0.4} maxPolarAngle={1.32} />
     </Canvas>
   );
 }

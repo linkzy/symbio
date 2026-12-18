@@ -66,7 +66,13 @@ test("the Office shows the messages: listed beside the scene, said in a bubble; 
   await page.getByTestId("office-messages").waitFor();
   await page.waitForFunction(() => !!document.querySelector('[data-testid="office-canvas"] canvas, .office-fallback'));
   const canvas = (await page.locator('[data-testid="office-canvas"] canvas').count()) > 0;
-  if (canvas) await page.getByTestId("office-character").first().waitFor();
+  const doing = (id: string) => page.locator(`.office-label-stack:has([data-agent-id="${id}"])`);
+  if (canvas) {
+    await page.getByTestId("office-character").first().waitFor();
+    // core, idle since before the tab opened, stands by its desk in the corner, looking over the team
+    // (just after a turn it would still be sitting at its desk).
+    await until("core to look over the team", async () => (await doing(core.id).getAttribute("data-activity")) === "oversee");
+  }
 
   // A message from the helper to core: in the list beside the scene, and (with WebGL) in a bubble over the helper.
   await say(scout.id, `@scout tool send_message ${JSON.stringify({ to: "core", message: "Found the old notes in the archive" })}`);
@@ -88,9 +94,6 @@ test("the Office shows the messages: listed beside the scene, said in a bubble; 
   await page.getByLabel("Only scout's").uncheck();
 
   if (canvas) {
-    const doing = (id: string) => page.locator(`.office-label-stack:has([data-agent-id="${id}"])`);
-    // core between turns stands by its desk, looking over the team.
-    await until("core to look over the team", async () => (await doing(core.id).getAttribute("data-activity")) === "oversee");
     // A helper waiting for the human waves.
     await say(scout.id, "@scout question Which archive first? | Old | New");
     await until("the helper to wait", async () => (await agents()).find((a) => a.id === scout.id).status === "waiting");

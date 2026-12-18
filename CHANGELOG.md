@@ -7,11 +7,12 @@ versions follow [Semantic Versioning](https://semver.org/).
 
 - **Office** ([#102](https://github.com/linkzy/symbio/pull/102), by [@wesleyhjpr](https://github.com/wesleyhjpr); and
   [#97](https://github.com/linkzy/symbio/issues/97)). A new tab with the team at work in a small 3D office, live. Each
-  agent is a character: helpers work at their own desk (and stay there between turns), rest in the lounge, and leave
-  through the door when stopped; new ones come in through it. core has its own desk facing you and looks over the room
-  between turns, and an agent waiting for you comes to the front and waves. Messages between agents fly across the
+  agent is a character: helpers work at their own desk, in pods of four (and stay there between turns), rest in one of
+  two lounges (a sofa and books, or bean bags, a video game and a pinball machine), and leave through the door when
+  stopped; new ones come in through it. core has its desk in a corner and looks over the room between turns, and an
+  agent waiting for you goes in front of it and waves. The office grows with the team. Messages between agents fly across the
   room and show in a bubble over the sender; the message list, which was the Messages tab, is now beside the scene
-  (only one agent's, if you like), and picking a bubble finds the message in it. Large teams get a larger room. Adapted
+  (only one agent's, if you like), and picking a bubble finds the message in it. Adapted
   from [agent-office-3d](https://github.com/vitormenoli/agent-office-3d) (MIT), credited in `THIRD-PARTY-NOTICES.md`.
   It's only downloaded when the tab is opened, and without WebGL the tab still has the roster and the messages.
 - **An agent's red dot stays a dot** when it needs attention (it showed as a red blob).

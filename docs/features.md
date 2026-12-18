@@ -126,13 +126,14 @@
 - **Explorer.** The project's folders and files in a tab, read-only, to look at what the team wrote
   without leaving the browser (secrets stay hidden).
 - **Office.** The team at work in a small 3D office, live, with the messages between agents.
-  Each agent is a character: helpers work at their own desk (staying there between turns), rest
-  in the lounge, and leave through the door when stopped; a new one comes in through it. core has
-  its own desk facing you and looks over the room between turns. An agent waiting for you comes to
-  the front and waves. Each message flies from sender to recipient, and the sender says it in a
+  Each agent is a character: helpers work at their own desk, in pods of four (staying there between
+  turns), rest in one of two lounges (a sofa and books, or bean bags, a video game and a pinball
+  machine), and leave through the door when stopped; a new one comes in through it. core has its
+  desk in a corner and looks over the room between turns. An agent waiting for you goes in front of
+  core's corner and waves. The office grows with the team: more pods, more floor. Each message flies from sender to recipient, and the sender says it in a
   bubble; the message list sits beside the scene (only one agent's, if you like), and picking a
-  bubble finds the message in it. Picking an agent shows its role, purpose and current task. Large
-  teams get a larger room. Without WebGL the tab still has the roster and the messages. Adapted
+  bubble finds the message in it. Picking an agent shows its role, purpose and current task. Scroll
+  to zoom, drag to turn, right-drag to move around. Without WebGL the tab still has the roster and the messages. Adapted
   from [agent-office-3d](https://github.com/vitormenoli/agent-office-3d) (MIT) by Vitor Menoli.
 - **Works while you're away.** Closing Symbio's window leaves it running in the background, so the
   team keeps working and you come back to the work done. Settings → This computer turns it off now,
