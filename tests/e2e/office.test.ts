@@ -98,6 +98,11 @@ test("the Office shows the messages: listed beside the scene, said in a bubble; 
     await say(scout.id, "@scout question Which archive first? | Old | New");
     await until("the helper to wait", async () => (await agents()).find((a) => a.id === scout.id).status === "waiting");
     await until("the helper to wave", async () => (await doing(scout.id).getAttribute("data-activity")) === "wave", 20_000);
+    // Picking one waving for an answer opens Needs you, with its question.
+    await page.locator(`[data-testid="office-character"][data-agent-id="${scout.id}"]`).dispatchEvent("click");
+    await page.locator(".drawer", { hasText: "Which archive first?" }).waitFor();
+    await page.keyboard.press("Escape");
+    await page.locator(".drawer").waitFor({ state: "detached" });
     // Stopped, it leaves through the door, and the roster folds it away.
     await symbio.call("POST", `/projects/${project.id}/agents/${scout.id}/stop`);
     await until("the helper to leave the room", async () => (await doing(scout.id).getAttribute("data-away")) === "true", 30_000);

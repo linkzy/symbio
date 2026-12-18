@@ -41,7 +41,6 @@ export type Furniture =
   | { kind: "sofa"; at: Vec2; length: number }
   | { kind: "armchair"; at: Vec2; yaw: number }
   | { kind: "coffee-table"; at: Vec2 }
-  | { kind: "bookshelf"; at: Vec2; yaw: number }
   | { kind: "lamp"; at: Vec2 }
   | { kind: "plant"; at: Vec2; scale?: number }
   | { kind: "pinball"; at: Vec2 }
@@ -174,12 +173,12 @@ export function computeLayout(pods: number): Layout {
   furniture.push({ kind: "tv", at: tv });
   block({ minX: tv.x - 0.9, maxX: tv.x + 0.9, minZ: 0.1, maxZ: 0.6 });
   const bags = [{ x: 3.7, z: 2.3 }, { x: 4.6, z: 2.5 }, { x: 5.5, z: 2.3 }];
-  bags.forEach((b, i) => {
+  const games: SpotDef[] = bags.map((b, i) => {
     const yaw = yawTowards(b, tv);
     furniture.push({ kind: "beanbag", at: b, yaw, color: i });
-    rest.push({ approach: { x: b.x, z: b.z + 0.7 }, seat: b, yaw, activity: "game", low: true });
+    return { approach: { x: b.x, z: b.z + 0.7 }, seat: b, yaw, activity: "game", low: true };
   });
-  rest.push({ approach: { x: 1.2, z: 1.85 }, yaw: Math.PI, activity: "play" });
+  const pinball: SpotDef = { approach: { x: 1.2, z: 1.85 }, yaw: Math.PI, activity: "play" };
 
   // The quiet corner, at the front of the left side: a sofa, armchairs, a lamp and books.
   const zr = (door.to + D) / 2;
@@ -196,10 +195,6 @@ export function computeLayout(pods: number): Layout {
   });
   furniture.push({ kind: "lamp", at: { x: 0.4, z: zr - 1.75 } });
   block({ minX: 0.2, maxX: 0.6, minZ: zr - 1.95, maxZ: zr - 1.55 });
-  // A bookshelf between the lounge and the desks, its books towards the room (and the viewer).
-  const shelf = { x: LOUNGE_W - 0.9, z: zr };
-  furniture.push({ kind: "bookshelf", at: shelf, yaw: Math.PI / 2 });
-  block({ minX: shelf.x - 0.25, maxX: shelf.x + 0.25, minZ: zr - 1.05, maxZ: zr + 1.05 });
   furniture.push({ kind: "plant", at: { x: 0.45, z: D - 0.45 } });
   block({ minX: 0.2, maxX: 0.7, minZ: D - 0.7, maxZ: D - 0.2 });
   furniture.push({ kind: "cooler", at: { x: LOUNGE_W - 0.5, z: 0.45 } });
@@ -208,9 +203,17 @@ export function computeLayout(pods: number): Layout {
   block({ minX: 2.4, maxX: 2.8, minZ: 0.2, maxZ: 0.6 });
   const leftWindows: Opening[] = [{ from: 1.6, to: Math.min(3.8, door.from - 0.6), bottom: 0.95, top: 2.25 }];
 
-  rest.unshift(...sofa, ...chairs);
+  // Taken in this order: the first to rest get a mix of both lounges, not the whole sofa first.
   rest.push(
-    { approach: { x: shelf.x + 0.85, z: zr }, yaw: -Math.PI / 2, activity: "read" },
+    sofa[1],
+    games[1],
+    pinball,
+    chairs[0],
+    games[0],
+    sofa[0],
+    games[2],
+    chairs[1],
+    sofa[2],
     { approach: { x: 0.75, z: 2.7 }, yaw: -Math.PI / 2, activity: "look" },
     { approach: { x: LOUNGE_W - 0.5, z: 1.35 }, yaw: Math.PI, activity: "mug" },
     { approach: { x: 2.6, z: 3.1 }, yaw: yawTowards({ x: 2.6, z: 3.1 }, tv), activity: "idle" },

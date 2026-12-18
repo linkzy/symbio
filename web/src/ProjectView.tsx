@@ -402,7 +402,7 @@ export function ProjectView({ projectId }: { projectId: string }) {
       </div>
     ) : which === "office" ? (
       <Suspense fallback={<div className="office-loading subtle small">{t("office.loading")}</div>}>
-        <Office project={project} plan={plan} log={log} onOpenAgent={(id) => select(id)} />
+        <Office project={project} plan={plan} log={log} onOpenAgent={(id) => select(id)} onNeedsYou={() => setInboxOpen(true)} />
       </Suspense>
     ) : which === "settings" ? (
       <ProjectSettings key={project.id} project={project} onChanged={setProject} />

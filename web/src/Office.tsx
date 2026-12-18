@@ -244,34 +244,6 @@ function Plant({ at, scale = 1, p }: { at: Vec2; scale?: number; p: Palette }) {
 
 const BOOKS = ["#c7714d", "#dba744", "#4e7f78", "#8fa98c", "#e8a99a", "#7fb8ff", "#b39dff", "#77dd77"];
 
-function Bookshelf({ at, yaw, p }: { at: Vec2; yaw: number; p: Palette }) {
-  return (
-    <group position={[at.x, 0, at.z]} rotation={[0, yaw, 0]}>
-      <mesh position={[0, 0.95, 0]}>
-        <boxGeometry args={[2.0, 1.9, 0.42]} />
-        <meshStandardMaterial color={p.surface2} roughness={0.85} />
-      </mesh>
-      {[0.36, 0.9, 1.44].map((y) => (
-        <mesh key={y} position={[0, y, 0.03]}>
-          <boxGeometry args={[1.86, 0.04, 0.4]} />
-          <meshStandardMaterial color={p.border} />
-        </mesh>
-      ))}
-      {Array.from({ length: 22 }, (_, i) => {
-        const shelf = i % 3;
-        const col = i % 8;
-        const h = 0.24 + ((i * 7) % 5) * 0.03;
-        return (
-          <mesh key={i} position={[-0.8 + col * 0.2, 0.36 + shelf * 0.54 + h / 2 + 0.02, 0.05]}>
-            <boxGeometry args={[0.11, h, 0.2]} />
-            <meshStandardMaterial color={BOOKS[(i * 3) % BOOKS.length]} roughness={0.9} />
-          </mesh>
-        );
-      })}
-    </group>
-  );
-}
-
 /** Against the left wall, seats towards the room. */
 function Sofa({ at, length, p }: { at: Vec2; length: number; p: Palette }) {
   const seats = 3;
@@ -501,8 +473,6 @@ function Piece({ f, layout, p }: { f: Furniture; layout: Layout; p: Palette }) {
       return <LoungeChair at={f.at} yaw={f.yaw} p={p} />;
     case "coffee-table":
       return <CoffeeTable at={f.at} p={p} />;
-    case "bookshelf":
-      return <Bookshelf at={f.at} yaw={f.yaw} p={p} />;
     case "lamp":
       return <Lamp at={f.at} p={p} />;
     case "plant":
@@ -827,6 +797,7 @@ interface CharacterProps {
   sim: Sim;
   bubble?: Bubble;
   onOpenMessage: (id: string) => void;
+  onNeedsYou?: () => void;
   tone: Tone;
   palette: Palette;
   focused: boolean;
@@ -836,7 +807,7 @@ interface CharacterProps {
   onSelect: (id: string) => void;
 }
 
-function Character({ agent, sim, bubble, onOpenMessage, tone, palette: p, focused, selected, leadLabel, onHover, onSelect }: CharacterProps) {
+function Character({ agent, sim, bubble, onOpenMessage, onNeedsYou, tone, palette: p, focused, selected, leadLabel, onHover, onSelect }: CharacterProps) {
   const look = useMemo(() => lookFor(agent.name), [agent.name]);
   const shirt = agentColor(agent.name);
   const lit = toneColor(tone, p);
@@ -852,6 +823,11 @@ function Character({ agent, sim, bubble, onOpenMessage, tone, palette: p, focuse
   const label = useRef<HTMLDivElement>(null);
   // Out of the room (stopped, or not in yet): nothing to point at.
   const away = () => sim.fade < 0.1;
+  const pick = () => {
+    onSelect(agent.id);
+    // One waving at you wants an answer: open Needs you.
+    if (agent.status === "waiting") onNeedsYou?.();
+  };
 
   useEffect(() => () => { document.body.style.cursor = ""; }, []);
 
@@ -1016,7 +992,11 @@ function Character({ agent, sim, bubble, onOpenMessage, tone, palette: p, focuse
         visible={false}
         onPointerOver={(e) => { if (away()) return; e.stopPropagation(); onHover(agent.id); document.body.style.cursor = "pointer"; }}
         onPointerOut={(e) => { e.stopPropagation(); onHover(null); document.body.style.cursor = ""; }}
-        onClick={(e) => { if (away()) return; e.stopPropagation(); onSelect(agent.id); }}
+        onClick={(e) => {
+          if (away()) return;
+          e.stopPropagation();
+          pick();
+        }}
       >
         <cylinderGeometry args={[0.38, 0.38, 1.7, 8]} />
       </mesh>
@@ -1110,7 +1090,13 @@ function Character({ agent, sim, bubble, onOpenMessage, tone, palette: p, focuse
               {bubble.text}
             </button>
           )}
-          <div className={`office-label ${selected || focused ? "on" : ""} ${tone === "stopped" ? "faded" : ""}`} data-testid="office-character" data-agent-id={agent.id}>
+          <div
+            className={`office-label ${selected || focused ? "on" : ""} ${tone === "stopped" ? "faded" : ""}`}
+            style={{ pointerEvents: "auto", cursor: "pointer" }}
+            onClick={pick}
+            data-testid="office-character"
+            data-agent-id={agent.id}
+          >
             <span>{agent.name}</span>
             {agent.role === "coordinator" && <span className="office-label-lead">{leadLabel}</span>}
           </div>
@@ -1486,9 +1472,10 @@ interface SceneProps {
   onHover: (id: string | null) => void;
   onSelect: (id: string) => void;
   onOpenMessage: (id: string) => void;
+  onNeedsYou?: () => void;
 }
 
-function OfficeScene({ agents, log, palette: p, focusId, selectedId, leadLabel, onHover, onSelect, onOpenMessage }: SceneProps) {
+function OfficeScene({ agents, log, palette: p, focusId, selectedId, leadLabel, onHover, onSelect, onOpenMessage, onNeedsYou }: SceneProps) {
   // The room grows with the team (a pod of desks per four helpers in the room); it doesn't shrink
   // while the tab is open, so desks don't move back and forth as helpers stop and start.
   const pods = useRef(0);
@@ -1644,6 +1631,7 @@ function OfficeScene({ agents, log, palette: p, focusId, selectedId, leadLabel, 
           sim={sims[i]}
           bubble={bubbles[agent.id]}
           onOpenMessage={onOpenMessage}
+          onNeedsYou={onNeedsYou}
           tone={toneOf(agent)}
           palette={p}
           focused={focusId === agent.id}
@@ -1800,7 +1788,20 @@ function Detail({ agent, plan }: { agent: Agent; plan: Plan | null }) {
   );
 }
 
-export function Office({ project, plan, log, onOpenAgent }: { project: Project; plan: Plan | null; log: LoggedMessage[] | null; onOpenAgent?: (agentId: string) => void }) {
+export function Office({
+  project,
+  plan,
+  log,
+  onOpenAgent,
+  onNeedsYou,
+}: {
+  project: Project;
+  plan: Plan | null;
+  log: LoggedMessage[] | null;
+  onOpenAgent?: (agentId: string) => void;
+  /** Opens Needs you (a character waving for an answer was picked). */
+  onNeedsYou?: () => void;
+}) {
   const { t } = useI18n();
   const [hovered, setHovered] = useState<string | null>(null);
   const [selected, setSelected] = useState<string | null>(() => project.agents[0]?.id ?? null);
@@ -1874,6 +1875,7 @@ export function Office({ project, plan, log, onOpenAgent }: { project: Project; 
                 onHover={setHovered}
                 onSelect={setSelected}
                 onOpenMessage={openMessage}
+                onNeedsYou={onNeedsYou}
               />
             </SceneBoundary>
           ) : (
