@@ -44,6 +44,11 @@ In this order: first what lets a team run unattended (done: being told when it n
 you, spending limits and scheduled work), then the pieces that open up small issues for anyone (done: settings in
 groups and the whole interface translatable, with a language per issue), then reaching more people (done: installing with one line, a clear first run, notifications worth reading, Linux and macOS, light by default), then more agent CLIs, then features.
 
+**Usage telemetry that respects privacy** ([#104](https://github.com/linkzy/symbio/issues/104)), next. Know how Symbio
+is used and where it fails without knowing who uses it, starting with where people give up in the first run: daily
+counters with no lasting id, the first-run steps as they happen, and problem reports only when the human sends them.
+Design in [telemetry.md](telemetry.md).
+
 ✅ **First impressions, before promoting Symbio** (done in 0.43.0). People who try it should understand what's
 happening and come back: nothing that looks stuck, broken or left running.
 - **Progress while a runtime installs** ([#80](https://github.com/linkzy/symbio/issues/80)): a bar (or at least a

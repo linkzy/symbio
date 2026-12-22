@@ -280,6 +280,8 @@ is deleted; turning it on again makes a new one, which can't be linked to the ol
 keep working without it. Development folders, the tests and CI ask npm directly and send nothing,
 and `SYMBIO_UPDATE_URL=off` skips the endpoint altogether.
 
+Usage statistics beyond these are planned, not built: [telemetry.md](telemetry.md).
+
 ## Installer signals
 
 The one-line installers (`install.ps1`, `install.sh`) tell `https://symbio.linkzy.dev/install/signal`
