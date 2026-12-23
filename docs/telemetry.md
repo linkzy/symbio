@@ -1,6 +1,6 @@
 # Usage telemetry (design)
 
-**Status: proposed.** Nothing here is built yet. What Symbio sends today is in
+**Status: approved, not built yet** ([#104](https://github.com/linkzy/symbio/issues/104)). What Symbio sends today is in
 [security.md](security.md#update-checks): update checks with an anonymous install id, and the
 installers' signals. This document is the plan for knowing how Symbio is used, and where it fails,
 without knowing who uses it.

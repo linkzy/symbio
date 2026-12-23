@@ -239,14 +239,25 @@
       # ---- a private Node.js
       Step "Node.js"
       $node = Join-Path $NodeDir "node.exe"
-      if ((Get-NodeMajor $node) -ge $minNode) {
-        Say "Symbio's Node.js $(& $node --version) is in place"
-      } else {
-        $arch = if ($env:PROCESSOR_ARCHITECTURE -eq "ARM64") { "arm64" } else { "x64" }
+      $haveMajor = Get-NodeMajor $node
+      $have = if ($haveMajor) { (& $node --version).Trim() } else { "" }
+      # The newest LTS Node.js. One already in place is replaced when it's older (security fixes);
+      # if nodejs.org can't be reached, it stays.
+      $arch = if ($env:PROCESSOR_ARCHITECTURE -eq "ARM64") { "arm64" } else { "x64" }
+      $pick = $null
+      try {
         $releases = Invoke-RestMethod "https://nodejs.org/dist/index.json"
         $pick = $releases | Where-Object { $_.lts -and ([int]($_.version.TrimStart("v").Split(".")[0]) -ge $minNode) -and ($_.files -contains "win-$arch-zip") } | Select-Object -First 1
+      } catch {
+        if ($haveMajor -lt $minNode) { throw "Couldn't reach nodejs.org." }
+      }
+      $older = $pick -and $have -and ([version]$have.TrimStart("v").Split("-")[0] -lt [version]$pick.version.TrimStart("v"))
+      if ($haveMajor -ge $minNode -and -not $older) {
+        Say "Symbio's Node.js $have is in place"
+      } else {
         if (-not $pick) { throw "No Node.js $minNode+ build for Windows $arch was found on nodejs.org." }
         $v = $pick.version
+        if ($haveMajor -ge $minNode) { Say "Updating Symbio's Node.js $have to $v (security and bug fixes)" }
         $name = "node-$v-win-$arch"
         Say "Downloading Node.js $v (a private copy for Symbio, about 40 MB)"
         $tmp = Join-Path ([IO.Path]::GetTempPath()) ("symbio-node-" + [Guid]::NewGuid().ToString("N"))

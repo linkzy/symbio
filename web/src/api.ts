@@ -946,6 +946,14 @@ export interface UpdateState {
   installId: string | null;
 }
 
+/** The Node.js Symbio runs on, when a known vulnerability affects it. */
+export interface NodeWarning {
+  version: string;
+  own: boolean;
+  fix: string;
+  advisories: { id: string; severity: string; summary: string; url: string; fixed: string }[];
+}
+
 export interface RemoteStatus {
   active: boolean;
   url: string | null;
@@ -1115,6 +1123,7 @@ export const api = {
   testNotification: (channel: NotifyChannel) => call<{ ok: true }>("POST", `/notifications/test/${channel}`),
   findTelegramChat: () => call<{ chatId: string; name: string }>("POST", "/notifications/telegram/chat"),
   remote: () => call<RemoteStatus>("GET", "/remote"),
+  node: () => call<NodeWarning | null>("GET", "/node"),
   startRemote: () => call<RemoteStatus>("POST", "/remote/start"),
   stopRemote: () => call<RemoteStatus>("POST", "/remote/stop"),
   housekeeping: (projectId: string) => call<HousekeepingReport>("GET", `/projects/${projectId}/housekeeping`),

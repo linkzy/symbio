@@ -30,6 +30,7 @@ import { packageRoot, QUIET_MS, SelfUpdate, type UpdateMode } from "./self-updat
 import { labeledBackup } from "./housekeeping.js";
 import { CHANNELS, Notifications, OUTSIDE_CHANNELS, type Channel } from "./notifications.js";
 import { Notifier } from "./notifier.js";
+import { nodeWarning } from "./node-advisories.js";
 
 // Background work (timers, event handlers) must never take the whole app down: an error there
 // (e.g. OpenCode restarting mid-call) is logged and the next tick tries again.
@@ -262,7 +263,14 @@ const installer = new RuntimeInstaller();
   });
   // Remote access: status for everyone (the code only locally), start locally, stop from anywhere.
   app.get("/api/remote", (c) => c.json(remote.status(!remoteRequests.has(c.req.raw))));
+  // The Node.js Symbio runs on, when a known vulnerability affects it (null otherwise).
+  app.get("/api/node", (c) => c.json(nodeWarning(globalDir)));
   app.post("/api/remote/start", async (c) => {
+    // The tunnel puts Symbio on the internet: not on a Node.js with a known vulnerability.
+    const unsafe = nodeWarning(globalDir);
+    if (unsafe) {
+      return c.json({ error: `Remote access is off while Symbio runs on Node.js ${unsafe.version}, which has a known vulnerability (${unsafe.advisories.map((a) => a.id).join(", ")}). ${unsafe.fix}` }, 409);
+    }
     try {
       return c.json(await remote.start(PORT));
     } catch (err) {
@@ -295,6 +303,11 @@ const installer = new RuntimeInstaller();
     // The link carries the UI key; once opened, the browser remembers it.
     const url = `http://127.0.0.1:${PORT}/?token=${uiToken}`;
     console.log(`Symbio running at ${url}${webRoot ? "" : " (API only — run the web dev server or build the UI)"}`);
+    const unsafe = nodeWarning(globalDir);
+    if (unsafe) {
+      for (const a of unsafe.advisories) console.error(`\x1b[31mWarning: Node.js ${unsafe.version} has a ${a.severity} vulnerability (${a.id}): ${a.summary}. ${a.url}\x1b[0m`);
+      console.error(`\x1b[31m${unsafe.fix}\x1b[0m`);
+    }
     if (webRoot && process.env.SYMBIO_NO_OPEN !== "1") openBrowser(url);
   });
 

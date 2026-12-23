@@ -184,6 +184,10 @@ input[type="checkbox"], input[type="radio"] { accent-color: var(--accent); margi
 .remote-banner { flex: none; display: flex; align-items: center; gap: 10px; padding: 7px 14px 7px 16px; background: var(--amber-soft); border-bottom: 1px solid color-mix(in srgb, var(--amber) 35%, transparent); color: var(--amber); font-size: 13px; }
 .remote-banner a { color: inherit; text-decoration: underline; }
 .remote-banner .spacer { flex: 1; }
+/* The Node.js Symbio runs on has a known vulnerability (NodeBanner in App.tsx). */
+.node-banner { flex: none; display: flex; align-items: flex-start; gap: 10px; padding: 8px 16px; background: var(--red-soft); border-bottom: 1px solid color-mix(in srgb, var(--red) 35%, transparent); color: var(--red); font-size: 13px; }
+.node-banner a { color: inherit; text-decoration: underline; }
+.node-banner code { user-select: all; }
 .remote-code { font-family: ui-monospace, monospace; font-weight: 600; letter-spacing: 0.08em; }
 .remote-code.big { font-size: 22px; color: var(--text); }
 .brand { display: flex; align-items: center; gap: 9px; font-weight: 600; font-size: 14px; letter-spacing: -0.01em; }

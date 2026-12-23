@@ -11,6 +11,7 @@ import { ProjectView } from "./ProjectView";
 import { leaveSettings, Settings } from "./Settings";
 import { EmptyState, Logo } from "./ui";
 import { RemoteBanner } from "./Remote";
+import { NodeBanner } from "./NodeBanner";
 import { UpdateBadge, useUpdate } from "./Updates";
 import { ReportProblemLink } from "./ReportProblem";
 import { LOCALES, useI18n } from "./i18n";
@@ -169,6 +170,7 @@ export function App() {
           <RuntimeBadges runtime={runtime} only={projectRuntime} />
         </div>
       </header>
+      <NodeBanner />
       <RemoteBanner />
       <RuntimeProblems runtime={runtime} only={projectRuntime} />
       <AnimatePresence mode="wait">

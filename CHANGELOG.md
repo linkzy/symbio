@@ -5,6 +5,15 @@ versions follow [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+## [0.50.1]
+
+- **Security: Node.js with a known vulnerability** ([CVE-2026-143945](https://nodejs.org/en/blog/vulnerability/december-2026-json-parse-vulnerability),
+  critical: Node.js 26 before 26.15.1). The one-line installers installed Node.js 26 from 28 October until 17 December, and
+  running them again kept it. Now Symbio says so, in red at start and under the app's header, with what to do: run the
+  installer again (it now replaces an older private Node.js with the newest LTS release), or update your own Node.js if you
+  installed Symbio with npm. Remote access stays off on such a Node.js. Copilot CLI and Claude Code run on Symbio's Node.js,
+  so fixing it fixes them too; OpenCode and Codex aren't affected.
+
 ## [0.50.0]
 
 - **Office** ([#102](https://github.com/linkzy/symbio/pull/102), by [@wesleyhjpr](https://github.com/wesleyhjpr); and

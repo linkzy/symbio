@@ -78,25 +78,35 @@ main() {
 
   # ---- a private Node.js
   step "Node.js"
-  if [ "$(node_major "$NODE_DIR/bin/node")" -ge "$min_node" ]; then
-    say "Symbio's Node.js $("$NODE_DIR/bin/node" --version) is in place"
-  else
-    case "$(uname -s)" in
-      Linux) os=linux ;;
-      Darwin) os=darwin ;;
-      *) fail "This installer is for macOS and Linux; on Windows, use: irm https://symbio.linkzy.dev/install.ps1 | iex" ;;
-    esac
-    case "$(uname -m)" in
-      x86_64 | amd64) arch=x64 ;;
-      arm64 | aarch64) arch=arm64 ;;
-      *) fail "There's no Node.js build for this processor ($(uname -m))." ;;
-    esac
-    # index.tab: version, date, files, npm, v8, uv, zlib, openssl, modules, lts, security. Newest first.
-    files="$( [ "$os" = darwin ] && echo "osx-$arch-tar" || echo "linux-$arch" )"
-    tab="$(curl -fsSL https://nodejs.org/dist/index.tab)" || fail "Couldn't reach nodejs.org."
+  case "$(uname -s)" in
+    Linux) os=linux ;;
+    Darwin) os=darwin ;;
+    *) fail "This installer is for macOS and Linux; on Windows, use: irm https://symbio.linkzy.dev/install.ps1 | iex" ;;
+  esac
+  case "$(uname -m)" in
+    x86_64 | amd64) arch=x64 ;;
+    arm64 | aarch64) arch=arm64 ;;
+    *) fail "There's no Node.js build for this processor ($(uname -m))." ;;
+  esac
+  have_major="$(node_major "$NODE_DIR/bin/node")"
+  have=""
+  [ "$have_major" -gt 0 ] && have="$("$NODE_DIR/bin/node" --version)"
+  # The newest LTS Node.js. One already in place is replaced when it's older (security fixes);
+  # if nodejs.org can't be reached, it stays.
+  # index.tab: version, date, files, npm, v8, uv, zlib, openssl, modules, lts, security. Newest first.
+  files="$( [ "$os" = darwin ] && echo "osx-$arch-tar" || echo "linux-$arch" )"
+  v=""
+  if tab="$(curl -fsSL https://nodejs.org/dist/index.tab)"; then
     v="$(printf '%s\n' "$tab" | awk -F '\t' -v min="$min_node" -v want="$files" '
       NR > 1 && $10 != "-" && !found { major = substr($1, 2) + 0; if (major >= min && index("," $3 ",", "," want ",")) { print $1; found = 1 } }')"
+  elif [ "$have_major" -lt "$min_node" ]; then
+    fail "Couldn't reach nodejs.org."
+  fi
+  if [ "$have_major" -ge "$min_node" ] && { [ -z "$v" ] || ! version_lt "$have" "$v"; }; then
+    say "Symbio's Node.js $have is in place"
+  else
     [ -n "$v" ] || fail "No Node.js $min_node+ build for $os-$arch was found on nodejs.org."
+    [ "$have_major" -ge "$min_node" ] && say "Updating Symbio's Node.js $have to $v (security and bug fixes)"
     name="node-$v-$os-$arch"
     say "Downloading Node.js $v (a private copy for Symbio, about 50 MB)"
     tmp="$(mktemp -d)"
@@ -236,6 +246,10 @@ node_major() {
   m=""
   [ -x "$1" ] && m="$("$1" --version 2>/dev/null | sed -n 's/^v\([0-9]*\)\..*/\1/p')"
   echo "${m:-0}"
+}
+# Whether version $1 is older than $2 (vX.Y.Z, numbers only).
+version_lt() {
+  printf '%s\n%s\n' "$1" "$2" | awk -F '[v.]' 'NR == 1 { a = $2 * 1000000 + $3 * 1000 + $4 } NR == 2 { b = $2 * 1000000 + $3 * 1000 + $4 } END { exit !(a < b) }'
 }
 # Stops the Symbio this installer put here, if it runs.
 stop_own() { if [ -x "$BIN_DIR/sym" ]; then "$BIN_DIR/sym" stop >/dev/null 2>&1 || true; fi; }

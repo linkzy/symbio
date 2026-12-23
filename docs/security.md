@@ -258,6 +258,28 @@ signed): the module Symbio reaches Credential Manager with needs it. Without it 
 but can't store passwords and tokens, and says how to fix it. Piping a script into a shell trusts its
 source: read it first at the address, or in this repository, if you prefer.
 
+## The Node.js Symbio runs on
+
+Symbio runs on the Node.js it was started with: the one-line installer's private copy
+(`~/.symbio/node`), or the computer's own when installed with npm. It starts Copilot CLI and Claude
+Code with that same Node.js, and agents' `node` falls back to it. So a vulnerability in that Node.js
+reaches all of them; OpenCode (Bun) and Codex (native) don't use it.
+
+`src/server/node-advisories.ts` lists the Node.js releases with a known vulnerability that matters
+here. On one of them, Symbio says so in red at start (in the terminal) and under the app's header,
+with the advisory and what to do: run the installer again (it replaces its own Node.js), or update
+the computer's Node.js. Remote access is refused until then: it's the one way Symbio is reachable
+from outside the computer, and its sign-in page reads what's sent before anyone is signed in.
+
+The installers keep their Node.js current: running one again replaces a private Node.js older than
+the newest LTS release (keeping it when nodejs.org can't be reached).
+
+- **CVE-2026-143945** (critical, December 2026): malformed JSON can corrupt the memory of Node.js
+  26 before 26.15.1 (and 27 alphas before alpha.0.4.0), crashing it or running code. The one-line
+  installers installed Node.js 26 from its LTS release (28 October 2026) until 26.15.1 (17 December).
+  The realistic risks for Symbio: remote access (anyone with the tunnel's address could crash it), and
+  content an agent reads on purpose-made pages reaching a JSON parser in Copilot CLI or Claude Code.
+
 ## Update checks
 
 Installed copies ask `https://symbio.linkzy.dev/update` which version to update to, at start and
