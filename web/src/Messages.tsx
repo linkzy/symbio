@@ -84,7 +84,10 @@ export function Messages({
     if (el) el.scrollTop = el.scrollHeight;
   }, [shown.length]);
 
+  // The message picked in the Office: scrolled to and flashed. Kept in state (not added to the
+  // element by hand), so a re-render of the list doesn't take it off; `at` lets the same one flash again.
   const flashed = useRef(0);
+  const [flash, setFlash] = useState<{ id: string; at: number } | null>(null);
   useEffect(() => {
     if (!highlight || flashed.current === highlight.at) return;
     if (hideChat && log?.find((m) => m.id === highlight.id)?.kind === "chat") setHideChat(false);
@@ -92,9 +95,7 @@ export function Messages({
     if (!el) return;
     flashed.current = highlight.at;
     el.scrollIntoView({ block: "center", behavior: "smooth" });
-    el.classList.remove("flash");
-    void el.offsetWidth;
-    el.classList.add("flash");
+    setFlash(highlight);
   }, [highlight, shown.length]);
 
   return (
@@ -119,7 +120,11 @@ export function Messages({
             const quiet = m.kind === "system" || m.kind === "chat";
             const from = name(m.from);
             return (
-              <div key={m.id} className={`event ${quiet ? "quiet" : ""} ${open.has(m.id) ? "open" : ""}`} data-message-id={m.id}>
+              <div
+                key={flash?.id === m.id ? `${m.id}:${flash.at}` : m.id}
+                className={`event ${quiet ? "quiet" : ""} ${open.has(m.id) ? "open" : ""} ${flash?.id === m.id ? "flash" : ""}`}
+                data-message-id={m.id}
+              >
                 <Avatar name={from} kind={m.from === "human" ? "human" : m.from === "symbio" ? "system" : "agent"} />
                 <div style={{ minWidth: 0 }}>
                   <div className="event-head">

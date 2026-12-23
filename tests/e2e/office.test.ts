@@ -79,17 +79,17 @@ test("the Office shows the messages: listed beside the scene, said in a bubble; 
   }
 
   // A message from the helper to core: in the list beside the scene, and (with WebGL) in a bubble over the helper.
-  // The bubble shows for a few seconds: it's picked as soon as it appears, which points at the message in
-  // the list (its speaker may be walking to its desk: no waiting for it to stand still).
-  const picked = canvas
-    ? page.waitForSelector('[data-testid="office-bubble"]:has-text("Found the old notes")', { timeout: 60_000 }).then((el) => el.dispatchEvent("click"))
-    : null;
   await say(scout.id, `@scout tool send_message ${JSON.stringify({ to: "core", message: "Found the old notes in the archive" })}`);
   const listed = page.getByTestId("office-messages").locator(".event", { hasText: "Found the old notes in the archive" });
   await listed.waitFor();
-  if (picked) {
-    await picked;
-    await until("the message to be pointed at", async () => (await listed.getAttribute("class"))!.includes("flash"));
+  if (canvas) {
+    // Picking the bubble points at the message in the list. It shows for a few seconds, over a speaker
+    // that may still be walking (a slow machine draws few frames): picked as soon as it's there, again if needed.
+    const bubble = page.getByTestId("office-bubble").filter({ hasText: "Found the old notes" });
+    await until("the message to be pointed at", async () => {
+      await bubble.dispatchEvent("click", undefined, { timeout: 1000 }).catch(() => {});
+      return (await listed.getAttribute("class"))!.includes("flash");
+    }, 20_000);
   }
 
   // Only the picked agent's messages.
