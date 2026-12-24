@@ -1,0 +1,599 @@
+{
+  "$comment": "Generated from src/server/telemetry/schema.ts by `npm run telemetry:schema`. See docs/telemetry.md.",
+  "schema": 1,
+  "groups": {
+    "use": "Is Symbio kept, and what does using it look like?",
+    "runtimes": "Which runtimes and providers deserve the attention?",
+    "features": "What's worth more work, and what isn't used?",
+    "stuck": "Where do people get stuck?",
+    "problems": "What fails, on which systems and runtimes?",
+    "performance": "Is Symbio getting heavier?"
+  },
+  "context": {
+    "version": {
+      "pattern": "^\\d{1,3}\\.\\d{1,3}\\.\\d{1,3}(-[0-9a-z.]{1,20})?$"
+    },
+    "os": {
+      "values": [
+        "windows",
+        "macos",
+        "linux",
+        "other"
+      ]
+    },
+    "arch": {
+      "values": [
+        "x64",
+        "arm64",
+        "other"
+      ]
+    },
+    "node": {
+      "pattern": "^\\d{1,3}$"
+    },
+    "locale": {
+      "values": [
+        "en",
+        "pt-BR",
+        "other"
+      ]
+    },
+    "layout": {
+      "values": [
+        "classic",
+        "workbench"
+      ]
+    },
+    "theme": {
+      "values": [
+        "light",
+        "dark",
+        "custom"
+      ]
+    },
+    "install": {
+      "values": [
+        "installer",
+        "npm"
+      ]
+    }
+  },
+  "counters": {
+    "day.active": {
+      "group": "use",
+      "question": "Did an agent work today?",
+      "kind": "values",
+      "values": [
+        "yes",
+        "no"
+      ],
+      "since": "0.51.0"
+    },
+    "projects.count": {
+      "group": "use",
+      "question": "How many projects are on the computer?",
+      "kind": "range",
+      "ranges": [
+        "0",
+        "1",
+        "2-5",
+        "6-20",
+        "21+"
+      ],
+      "reduce": "last",
+      "since": "0.51.0"
+    },
+    "work.hours": {
+      "group": "use",
+      "question": "For how many hours of the day was an agent working?",
+      "kind": "range",
+      "ranges": [
+        "0",
+        "1",
+        "2-4",
+        "5-8",
+        "9+"
+      ],
+      "reduce": "last",
+      "since": "0.51.0"
+    },
+    "team.size.max": {
+      "group": "use",
+      "question": "How large did the largest team get today?",
+      "kind": "range",
+      "ranges": [
+        "1",
+        "2-4",
+        "5-10",
+        "11+"
+      ],
+      "reduce": "max",
+      "since": "0.51.0"
+    },
+    "runtime.projects": {
+      "group": "runtimes",
+      "question": "Which runtimes do projects use?",
+      "kind": "values",
+      "values": [
+        "opencode",
+        "copilot",
+        "claude",
+        "codex"
+      ],
+      "since": "0.51.0"
+    },
+    "runtime.turns": {
+      "group": "runtimes",
+      "question": "Which runtimes do the work (agent turns)?",
+      "kind": "values",
+      "values": [
+        "opencode",
+        "copilot",
+        "claude",
+        "codex"
+      ],
+      "since": "0.51.0"
+    },
+    "runtime.version": {
+      "group": "runtimes",
+      "question": "Which runtime versions are in use (major.minor)?",
+      "kind": "pattern",
+      "pattern": "^(opencode|copilot|claude|codex):\\d{1,3}\\.\\d{1,3}$",
+      "maxValues": 8,
+      "since": "0.51.0"
+    },
+    "model.provider": {
+      "group": "runtimes",
+      "question": "Which model providers do the work (agent turns)?",
+      "kind": "values",
+      "values": [
+        "openai",
+        "anthropic",
+        "github-copilot",
+        "google",
+        "openrouter",
+        "opencode",
+        "azure",
+        "local",
+        "other"
+      ],
+      "since": "0.51.0"
+    },
+    "model.flags": {
+      "group": "runtimes",
+      "question": "How many turns run on small models, or with a reasoning effort set?",
+      "kind": "values",
+      "values": [
+        "small",
+        "effort"
+      ],
+      "since": "0.51.0"
+    },
+    "tab.opened": {
+      "group": "features",
+      "question": "Which parts of a project are opened?",
+      "kind": "values",
+      "values": [
+        "chat",
+        "plan",
+        "office",
+        "explorer",
+        "docs",
+        "files",
+        "settings"
+      ],
+      "since": "0.51.0"
+    },
+    "office.used": {
+      "group": "features",
+      "question": "Is the Office looked at, and used?",
+      "kind": "values",
+      "values": [
+        "opened",
+        "character",
+        "bubble"
+      ],
+      "since": "0.51.0"
+    },
+    "feature.on": {
+      "group": "features",
+      "question": "Which project features are turned on (per project, once a day)?",
+      "kind": "values",
+      "values": [
+        "reviewer",
+        "checks",
+        "visual-checks",
+        "pr-watch",
+        "priorities",
+        "autonomy-decide",
+        "depth-thorough",
+        "scheduled-jobs",
+        "budget",
+        "allowances",
+        "peak-hours",
+        "skills"
+      ],
+      "since": "0.51.0"
+    },
+    "notify.channel": {
+      "group": "features",
+      "question": "Which notification channels are on?",
+      "kind": "values",
+      "values": [
+        "browser",
+        "telegram",
+        "ntfy",
+        "webhook",
+        "smtp"
+      ],
+      "since": "0.51.0"
+    },
+    "connection.kind": {
+      "group": "features",
+      "question": "Which kinds of connection are set up?",
+      "kind": "values",
+      "values": [
+        "github",
+        "azure",
+        "server",
+        "ftp"
+      ],
+      "since": "0.51.0"
+    },
+    "action": {
+      "group": "features",
+      "question": "Which actions are used?",
+      "kind": "values",
+      "values": [
+        "start-from-issue",
+        "briefing",
+        "brainstorm",
+        "file-edit",
+        "runtime-switch"
+      ],
+      "since": "0.51.0"
+    },
+    "needs-you": {
+      "group": "stuck",
+      "question": "What happens to the questions for the human?",
+      "kind": "values",
+      "values": [
+        "opened",
+        "answered",
+        "set-aside"
+      ],
+      "since": "0.51.0"
+    },
+    "needs-you.wait": {
+      "group": "stuck",
+      "question": "How long do questions wait for an answer?",
+      "kind": "values",
+      "values": [
+        "<1m",
+        "1-10m",
+        "10-60m",
+        "1-8h",
+        "8h+"
+      ],
+      "since": "0.51.0"
+    },
+    "permission": {
+      "group": "stuck",
+      "question": "What does the human answer to permission requests?",
+      "kind": "values",
+      "values": [
+        "allowed",
+        "refused",
+        "allowed-all"
+      ],
+      "since": "0.51.0"
+    },
+    "fallback": {
+      "group": "stuck",
+      "question": "What happens when a model can't answer?",
+      "kind": "values",
+      "values": [
+        "retried",
+        "switched",
+        "none-fits"
+      ],
+      "since": "0.51.0"
+    },
+    "team.stopped": {
+      "group": "stuck",
+      "question": "How often are teams paused or stopped by hand?",
+      "kind": "values",
+      "values": [
+        "paused",
+        "stopped"
+      ],
+      "since": "0.51.0"
+    },
+    "runtime.failed": {
+      "group": "problems",
+      "question": "Which runtimes fail, and how?",
+      "kind": "values",
+      "values": [
+        "opencode:start",
+        "opencode:crashed",
+        "opencode:signin",
+        "opencode:too-old",
+        "opencode:not-found",
+        "opencode:port-in-use",
+        "copilot:start",
+        "copilot:crashed",
+        "copilot:signin",
+        "copilot:too-old",
+        "copilot:not-found",
+        "copilot:port-in-use",
+        "claude:start",
+        "claude:crashed",
+        "claude:signin",
+        "claude:too-old",
+        "claude:not-found",
+        "claude:port-in-use",
+        "codex:start",
+        "codex:crashed",
+        "codex:signin",
+        "codex:too-old",
+        "codex:not-found",
+        "codex:port-in-use"
+      ],
+      "since": "0.51.0"
+    },
+    "turn.failed": {
+      "group": "problems",
+      "question": "Why do agent turns fail?",
+      "kind": "values",
+      "values": [
+        "network",
+        "limit",
+        "context",
+        "auth",
+        "provider",
+        "timeout",
+        "other"
+      ],
+      "since": "0.51.0"
+    },
+    "watchdog": {
+      "group": "problems",
+      "question": "How often do agents get stuck, and recover?",
+      "kind": "values",
+      "values": [
+        "stuck",
+        "recovered",
+        "interrupted"
+      ],
+      "since": "0.51.0"
+    },
+    "env": {
+      "group": "problems",
+      "question": "What's missing or wrong on the computer?",
+      "kind": "values",
+      "values": [
+        "vault-unavailable",
+        "git-missing",
+        "script-policy",
+        "node-advisory"
+      ],
+      "since": "0.51.0"
+    },
+    "error.server": {
+      "group": "problems",
+      "question": "Which errors does Symbio's server hit (by fingerprint)?",
+      "kind": "pattern",
+      "pattern": "^[0-9a-f]{12}$",
+      "maxValues": 32,
+      "since": "0.51.0"
+    },
+    "error.client": {
+      "group": "problems",
+      "question": "Which errors does the app in the browser hit (by fingerprint)?",
+      "kind": "pattern",
+      "pattern": "^[0-9a-f]{12}$",
+      "maxValues": 32,
+      "since": "0.51.0"
+    },
+    "start.time": {
+      "group": "performance",
+      "question": "How long does Symbio take to start?",
+      "kind": "range",
+      "ranges": [
+        "<2s",
+        "2-5s",
+        "5-15s",
+        "15s+"
+      ],
+      "reduce": "max",
+      "since": "0.51.0"
+    },
+    "memory.median": {
+      "group": "performance",
+      "question": "How much memory does Symbio use?",
+      "kind": "range",
+      "ranges": [
+        "<200MB",
+        "200-500MB",
+        "500MB-1GB",
+        "1GB+"
+      ],
+      "reduce": "last",
+      "since": "0.51.0"
+    },
+    "office.render": {
+      "group": "performance",
+      "question": "Is the Office drawn by a graphics card?",
+      "kind": "values",
+      "values": [
+        "gpu",
+        "software"
+      ],
+      "since": "0.51.0"
+    },
+    "office.fps": {
+      "group": "performance",
+      "question": "How smooth is the Office (frames a second)?",
+      "kind": "range",
+      "ranges": [
+        "<10",
+        "10-24",
+        "24-50",
+        "50+"
+      ],
+      "reduce": "last",
+      "since": "0.51.0"
+    }
+  },
+  "firstRun": {
+    "steps": [
+      {
+        "step": "shown",
+        "question": "The first-run screen appeared."
+      },
+      {
+        "step": "runtime-chosen",
+        "question": "A runtime was picked.",
+        "values": [
+          "opencode",
+          "copilot",
+          "claude",
+          "codex"
+        ]
+      },
+      {
+        "step": "runtime-installing",
+        "question": "Symbio started installing it.",
+        "values": [
+          "opencode",
+          "copilot",
+          "claude",
+          "codex"
+        ]
+      },
+      {
+        "step": "runtime-installed",
+        "question": "It was installed, or found on the computer.",
+        "values": [
+          "opencode",
+          "copilot",
+          "claude",
+          "codex"
+        ]
+      },
+      {
+        "step": "runtime-failed",
+        "question": "Installing or starting it failed.",
+        "values": [
+          "opencode:start",
+          "opencode:crashed",
+          "opencode:signin",
+          "opencode:too-old",
+          "opencode:not-found",
+          "opencode:port-in-use",
+          "copilot:start",
+          "copilot:crashed",
+          "copilot:signin",
+          "copilot:too-old",
+          "copilot:not-found",
+          "copilot:port-in-use",
+          "claude:start",
+          "claude:crashed",
+          "claude:signin",
+          "claude:too-old",
+          "claude:not-found",
+          "claude:port-in-use",
+          "codex:start",
+          "codex:crashed",
+          "codex:signin",
+          "codex:too-old",
+          "codex:not-found",
+          "codex:port-in-use"
+        ]
+      },
+      {
+        "step": "signed-in",
+        "question": "Its account is ready (or none is needed).",
+        "values": [
+          "opencode",
+          "copilot",
+          "claude",
+          "codex"
+        ]
+      },
+      {
+        "step": "git",
+        "question": "git was found, installed, or skipped.",
+        "values": [
+          "found",
+          "installed",
+          "skipped"
+        ]
+      },
+      {
+        "step": "done",
+        "question": "The first-run screen was finished."
+      },
+      {
+        "step": "project-created",
+        "question": "The first project was created."
+      },
+      {
+        "step": "first-message",
+        "question": "The first message was sent to core."
+      },
+      {
+        "step": "first-reply",
+        "question": "core answered for the first time."
+      }
+    ],
+    "secs": [
+      "<10s",
+      "10-30s",
+      "30s-2m",
+      "2-10m",
+      "10-60m",
+      "1h+"
+    ]
+  },
+  "problem": {
+    "categories": [
+      "runtime",
+      "turn",
+      "server",
+      "client",
+      "update",
+      "install"
+    ],
+    "code": {
+      "pattern": "^[a-z0-9.:-]{1,48}$"
+    },
+    "fingerprint": {
+      "pattern": "^[0-9a-f]{12}$"
+    },
+    "frames": {
+      "max": 20,
+      "file": {
+        "pattern": "^[A-Za-z0-9_./-]{1,120}$"
+      },
+      "fn": {
+        "pattern": "^[A-Za-z0-9_$.<>-]{0,80}$"
+      }
+    },
+    "events": {
+      "max": 20,
+      "pattern": "^[a-z0-9.:-]{1,48}$"
+    },
+    "note": {
+      "maxLength": 2000
+    }
+  },
+  "limits": {
+    "name": "^[a-z0-9.-]{1,48}$",
+    "valueLength": 48,
+    "valuesPerCounter": 64,
+    "counters": 128,
+    "count": 1000000,
+    "bodyBytes": 16384
+  }
+}

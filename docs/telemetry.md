@@ -149,8 +149,10 @@ export const COUNTERS = {
 - **Removing one**: delete the line; `count()` calls for it fail the type check, so none is left behind.
 - `count()` checks the value against the schema at run time too: an unknown value becomes `other`,
   never the value itself.
-- `npm run telemetry:schema` writes the schema as JSON (`docs/telemetry-schema.json`), which the
-  endpoint and the admin panel read for names and descriptions.
+- `npm run telemetry:schema` writes the schema as JSON ([telemetry-schema.json](telemetry-schema.json)), which the
+  endpoint and the admin panel read for names and descriptions, from
+  `https://raw.githubusercontent.com/linkzy/symbio/main/docs/telemetry-schema.json`. A unit test fails when it's
+  out of date.
 - A unit test sends a day's report through the real code and checks it against the schema: no field
   or value outside it.
 
